@@ -75,7 +75,10 @@ sync_stack() {
       local default_val="${BASH_REMATCH[2]}"
       example_keys["$key"]=1
 
-      if [[ -n "${old_values[$key]+x}" ]]; then
+      # Deployment versions follow Git; keep host-specific settings and secrets.
+      if [[ "$stack_name/$key" == immich/IMMICH_VERSION ]]; then
+        echo "${key}=${default_val}" >> "$tmp"
+      elif [[ -n "${old_values[$key]+x}" ]]; then
         echo "${key}=${old_values[$key]}" >> "$tmp"
       else
         echo "${key}=${default_val}" >> "$tmp"
@@ -130,4 +133,8 @@ if [[ "$CHANGES" -eq 0 ]]; then
   echo "Nothing to do. All .env files are up to date."
 fi
 
-exit "$CHANGES"
+# Only the preview signals pending changes. A successful apply is success to 99_all.sh.
+if $DRY_RUN; then
+  exit "$CHANGES"
+fi
+exit 0
