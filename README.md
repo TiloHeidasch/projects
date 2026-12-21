@@ -50,12 +50,13 @@ projects/
 
 ## Nextcloud-Backup: Übergabe für mini (Freischaltung gesperrt)
 
-**Stufe A: Cron deaktiviert.** Der Dienst hält ausschließlich die Dienstsperre.
-`command: ["disabled"]` in `nextcloud/compose.yaml` bleibt auch nach Neustart oder
-Recreate wirksam. Kein Cron-Termin und kein Rückstandsabbau vor der ersten Sicherung.
-Erst nach einem vollständigen Snapshot, geprüftem Dump und erfolgreichem Restore
-in eine leere Test-DB in einem eigenen PR auf `command: ["enabled"]` umstellen.
-Während der Bereitschaft keine manuellen `job`- oder `cron.php`-Aufrufe.
+**Cron-Policy:** `command: ["disabled"]` hält nur die Dienstsperre. Nach der
+abgenommenen Wiederherstellung aus `f861de16` erlaubt `command: ["enabled"]`
+die regulären Fünfminutentermine. Ausschließlich die Policy separat committen.
+Beim Wechsel auf einer installierten Instanz ersetzt `10_start-all.sh` nur
+`nextcloud-cron` mit dem vorhandenen Writer-Image. Für den Rückbau die Policy
+wieder auf `disabled` setzen. Der Wechsel bleibt an die Backrest-Sperren gebunden.
+Keine manuellen `job`- oder `cron.php`-Aufrufe.
 
 Kein Plan in Git. Nur der Unraid-Agent ändert nach gemeinsamer
 Freigabe den vorhandenen Plan `nextcloud` in Backrest. Keine zweite Konfigurationsdatei.

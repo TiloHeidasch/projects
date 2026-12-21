@@ -5,6 +5,32 @@ PROJECTS_DIR="$(cd "$(dirname "$0")" && pwd)"
 source "$PROJECTS_DIR/08_backup_guard.sh" || exit 1
 require_idle guard_deploy
 base=/mnt/user/nextcloud/.backup-control
+# A policy transition on an installed stack is a cron-only deployment. Never
+# fall through to the all-stack loop if its checks or the replacement fail.
+if [[ -f $base/state/stage-a-installed ]]; then
+  cron=nextcloud-nextcloud-cron-1
+  dir=$PROJECTS_DIR/nextcloud
+  compose=(docker compose -f "$dir/compose.yaml" -f "$dir/compose.override.yaml")
+  desired=$("${compose[@]}" config --format json | jq -ce '.services["nextcloud-cron"].command | select(.==["enabled"] or .==["disabled"])') || exit 1
+  existing=$(docker ps -a --filter "name=^/$cron$" --format '{{.Names}}') || exit 1
+  if [[ $existing == "$cron" ]]; then
+    current=$(docker inspect -f '{{json .Config.Cmd}}' "$cron") || exit 1
+    if [[ $current != "$desired" ]]; then
+      echo "Nextcloud cron only: $current -> $desired"
+      revision=$(sha256sum "$dir/writer/gate.sh") || exit 1
+      export NC_GATE_REVISION=${revision%% *}
+      app_image=$(docker inspect -f '{{.Image}}' nextcloud-nextcloud-1) || exit 1
+      image=$("${compose[@]}" config --format json | jq -er '.services["nextcloud-cron"].image') || exit 1
+      [[ $(docker image inspect -f '{{.Id}}' "$image") == "$app_image" ]] || exit 1
+      [[ $(docker inspect -f '{{index .Config.Labels "io.mini.nextcloud.gate-revision"}}' "$cron") == "$NC_GATE_REVISION" ]] || exit 1
+      require_idle guard_state "$base"
+      require_idle backrest_idle
+      "${compose[@]}" up -d --no-deps --no-build --pull never --wait --wait-timeout 180 nextcloud-cron || exit 1
+      [[ $(docker inspect -f '{{json .Config.Cmd}}' "$cron") == "$desired" ]] || exit 1
+      exit 0
+    fi
+  fi
+fi
 stage_a=false
 # Only the approved initial migration on mini. Never schedule a maintenance
 # cycle on a later boot, routine update, or an unconfigured installation.
