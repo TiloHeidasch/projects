@@ -56,12 +56,41 @@ lock_engine() {
   flock -n 197
 }
 
-protected_up() {
+protected_build() {
   local dir=$1
   shift
-  local revision
+  local compose=(docker compose -f "$dir/compose.yaml" -f "$dir/compose.override.yaml")
+  # Include plugin overrides; fail before replacing containers if a mount hides
+  # any script or its parent. Never print the resolved service environments.
+  (
+    set -o pipefail
+    "${compose[@]}" config --format json | jq -e '
+      .services | with_entries(select(.key|IN("nextcloud","nextcloud-cron","nextcloud-backup-helper","backrest"))) |
+      length>0 and all(.[]; all(.volumes[]?; .target as $t |
+        $t!="/" and ($t|test("^/(opt|usr|bin)(/|$)")|not))) and
+      (if has("nextcloud") then .nextcloud.image==.["nextcloud-cron"].image and
+        .["nextcloud-cron"].user=="33:33" and .["nextcloud-backup-helper"].user=="33:33"
+       else has("backrest") end)' >/dev/null
+  ) || return 1
+  if [[ $# == 0 ]]; then
+    if [[ ${stage_a:-false} != true ]]; then
+      if [[ ${dir%/} == */nextcloud ]]; then
+        "${compose[@]}" pull cloudflared broker database collabora || return 1
+      else
+        "${compose[@]}" pull --ignore-buildable || return 1
+      fi
+    fi
+    "${compose[@]}" build --pull || return 1
+  else
+    "${compose[@]}" build || return 1
+  fi
+}
+
+protected_up() {
+  local dir=$1 revision
+  shift
   if [[ ${dir%/} == */nextcloud ]]; then
-    revision=$(sha256sum "$dir/gate.sh") || return 1
+    revision=$(sha256sum "$dir/writer/gate.sh") || return 1
     export NC_GATE_REVISION=${revision%% *}
   fi
   local compose=(docker compose -f "$dir/compose.yaml" -f "$dir/compose.override.yaml")
@@ -69,16 +98,11 @@ protected_up() {
   if [[ ${stage_a:-false} == true ]]; then
     if [[ ${dir%/} == */nextcloud ]]; then
       targets=(--no-deps nextcloud nextcloud-cron nextcloud-backup-helper)
-      "${compose[@]}" pull nextcloud || return 1
     else
       targets=(--no-deps backrest)
     fi
-    "${compose[@]}" build --pull || return 1
-  elif [[ $# == 0 ]]; then
-    "${compose[@]}" pull --ignore-buildable || return 1
-    "${compose[@]}" build --pull || return 1
   else
-    "${compose[@]}" build || return 1
+    protected_build "$dir" "$@" || return 1
   fi
   (
     # Hold only for the critical switch, not image builds or unrelated stacks.

@@ -67,8 +67,17 @@ services:
   # NEXTCLOUD
   # ---------------------------------------------------------
   nextcloud:
-    image: &nc_image nextcloud:35.0.4@sha256:5595ae2387a168ecb18f68deb26bd6d18da38e10da689a1b229cc74a231a40cc
+    image: &nc_image local/nextcloud-writer:35.0.4
     restart: unless-stopped
+    build:
+      context: ./writer
+      dockerfile_inline: |
+        FROM nextcloud:35.0.4@sha256:5595ae2387a168ecb18f68deb26bd6d18da38e10da689a1b229cc74a231a40cc
+        COPY --chown=0:0 --chmod=0555 gate.sh /opt/gate.sh
+        RUN test -x /opt && test -x /opt/gate.sh && test -r /opt/gate.sh && bash -n /opt/gate.sh && test -x /entrypoint.sh && command -v setsid && command -v apache2-foreground
+        USER 33:33
+        RUN id && test -x /opt && test -x /opt/gate.sh && test -r /opt/gate.sh && bash -n /opt/gate.sh && command -v flock
+        USER 0:0
     entrypoint: ["bash", "/opt/gate.sh", "web"]
     labels: &gate_revision
       io.mini.nextcloud.gate-revision: ${NC_GATE_REVISION:-bootstrap}
@@ -76,7 +85,6 @@ services:
     volumes: &writer_mounts
       - ${NEXTCLOUD_DATA}:/var/www/html/data
       - ${NEXTCLOUD_CONFIG_LOCATION}:/var/www/html
-      - ./gate.sh:/opt/gate.sh:ro
       - /mnt/user/nextcloud/.backup-control/gate:/gate:ro
     environment: &app_environment
       - DB_DATABASE=${DB_DATABASE}
@@ -116,6 +124,7 @@ services:
   nextcloud-cron:
     image: *nc_image
     restart: unless-stopped
+    pull_policy: never
     user: "33:33"
     entrypoint: ["bash", "/opt/gate.sh", "cron"]
     # Stage A: change only in a separate reviewed commit after a verified restore.
@@ -154,12 +163,18 @@ services:
       net.ipv4.ip_forward: "0"
     build:
       context: ./helper
+      additional_contexts:
+        hooks: ../backup/hooks
       dockerfile_inline: |
         FROM postgres:14@sha256:c0e9c0e9bac7e4c1834b698217a03ee5c708de30d313c84a506972de0e24b059 AS pg
         FROM nextcloud:35.0.4@sha256:5595ae2387a168ecb18f68deb26bd6d18da38e10da689a1b229cc74a231a40cc
         COPY --from=pg /usr/lib/postgresql/14/bin/pg_dump /usr/lib/postgresql/14/bin/pg_restore /usr/lib/postgresql/14/bin/psql /usr/local/bin/
         RUN apt-get update && apt-get install -y --no-install-recommends socat jq && rm -rf /var/lib/apt/lists/* && pg_dump --version && pg_restore --version && psql --version && php -m | grep -qx pdo_pgsql
-        COPY *.sh /opt/helper/
+        RUN install -d -o 0 -g 0 -m 0755 /opt/helper /opt/nc-hooks
+        COPY --chown=0:0 --chmod=0555 server.sh backup.sh acceptance.sh /opt/helper/
+        COPY --from=hooks --chown=0:0 --chmod=0555 operations.sh /opt/nc-hooks/operations.sh
+        USER 33:33
+        RUN id && test -x /opt && test -x /opt/helper && test -x /opt/nc-hooks && test -x /opt/helper/server.sh && test -x /opt/helper/backup.sh && test -x /opt/helper/acceptance.sh && test -x /opt/nc-hooks/operations.sh && bash -n /opt/helper/server.sh && bash -n /opt/helper/backup.sh && bash -n /opt/helper/acceptance.sh && bash -n /opt/nc-hooks/operations.sh
     user: "33:33"
     entrypoint: ["bash", "/opt/helper/server.sh"]
     read_only: true
@@ -181,7 +196,6 @@ services:
         read_only: true
         bind:
           create_host_path: false
-      - ../backup/hooks:/opt/nc-hooks:ro
     environment: *app_environment
     depends_on:
       database:

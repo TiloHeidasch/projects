@@ -1,5 +1,5 @@
 #!/bin/bash
-# Only the helper can modify /gate. All other participants open locks read-only.
+# Baked into the shared writer image. Only the helper can modify /gate.
 set -euo pipefail
 gate=/gate
 

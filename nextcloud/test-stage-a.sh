@@ -3,7 +3,7 @@
 # Run from the Git root on Linux. Docker and its operations API are test doubles.
 set -euo pipefail
 source 08_backup_guard.sh
-source nextcloud/gate.sh
+source nextcloud/writer/gate.sh
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 gate=$work/gate
@@ -20,7 +20,7 @@ reject() { if "$@"; then echo "Unexpected success: $1" >&2; exit 1; fi; }
 )
 [[ $(<"$work/timers") == infinity && ! -e $work/unexpected-job ]]
 # shellcheck disable=SC2016
-reject bash -c 'source nextcloud/gate.sh; gate=$1; schedule invalid' _ "$gate"
+reject bash -c 'source nextcloud/writer/gate.sh; gate=$1; schedule invalid' _ "$gate"
 
 # Both sides must deny admission if the other holds the same inode.
 (
@@ -47,7 +47,9 @@ docker() {
     ps) echo running ;;
     exec) printf '%s\n' "$reply" ;;
     top) echo "$mock_processes" ;;
-    compose) echo "$*" >>"$work/compose" ;;
+    compose)
+      echo "$*" >>"$work/compose"
+      if [[ " $* " == *' config '* ]]; then printf '%s\n' "$config_fixture"; fi ;;
     *) return 1 ;;
   esac
 }
@@ -61,6 +63,9 @@ reply='{"operations":[{"status":"STATUS_SUCCESS","unixTimeEndMs":"30"},{"status"
 backrest_idle
 mock_processes='55 restic'
 reject backrest_idle
+config_fixture='{"services":{"backrest":{"volumes":[{"target":"/opt/nc-hooks"}]}}}'
+reject protected_build backup --force-recreate
+config_fixture='{"services":{"backrest":{"volumes":[{"target":"/backup"}]}}}'
 touch "$work/engine"
 (
   exec 9<"$work/engine"

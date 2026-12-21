@@ -65,7 +65,7 @@ Kein Umgehen über Umgebungsvariable oder API. Noch keine Produktionsfreigabe.
 
 ### Schreibpause und Cron
 
-`nextcloud/gate.sh` hält `writers` gemeinsam für die gesamte Lebensdauer von
+`nextcloud/writer/gate.sh` hält `writers` gemeinsam für die gesamte Lebensdauer von
 Apache (einschließlich Initialisierung), jedem `cron.php` und freigegebenen CLI-Aufruf.
 Die App- und Cron-Container sehen `/gate` nur lesend. Der Helper veröffentlicht
 seine Lauf-ID atomar in `hold`. Neue Prozesse prüfen diese Datei **nach** dem
@@ -529,8 +529,10 @@ Starts all compose stacks:
 - Loads both `compose.yaml` and `compose.override.yaml`
 - Pulls latest images (`--pull always`). For `backup` and `nextcloud`, pull and
   build run separately before the final idle check. `up --pull never --no-build`
-  uses exactly those images and waits for health. A GitOps label derived from
-  `gate.sh` forces Compose to refresh the bind mount when its contents change.
+  uses exactly those images and waits for health. App and cron use one writer
+  image. Script-only build contexts, root-owned files (0555) and build-time UID
+  checks avoid relying on the permissions of the Unraid boot volume. No script
+  bind mounts are used. Cron uses the locally built app image, never a registry tag.
 - Removes orphaned containers (`--remove-orphans`)
 - Updates `started_at` timestamp only when containers actually change
 

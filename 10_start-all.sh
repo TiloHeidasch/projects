@@ -15,6 +15,12 @@ if [[ ! -e $base/state/stage-a-installed && -f $PROJECTS_DIR/nextcloud/.env && -
 fi
 bash "$PROJECTS_DIR/09_backup_control.sh" || exit 1
 if [[ ! /proc/$$/fd/199 -ef $base/state/lock ]]; then require_idle guard_helper "$base"; fi
+if $stage_a; then
+  # All image permission checks must succeed before changing the first service.
+  protected_build "$PROJECTS_DIR/nextcloud" || exit 1
+  protected_build "$PROJECTS_DIR/backup" || exit 1
+  (( $(date +%s) < 1797894900 )) || exit 1
+fi
 failed=0
 
 echo "Starting all compose projects..."
