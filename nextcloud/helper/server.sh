@@ -12,10 +12,17 @@ header=/run/secrets/nc-header
 report() {
   local mode=null error='writer_barrier_unverified'
   if writers_supported; then error=''; fi
-  mode=$(curl -q -fsS --noproxy '*' --max-time 3 http://nextcloud/status.php |
-    jq -r '.maintenance | select(type == "boolean")') || mode=null
+  if [[ -e $gate/hold ]]; then
+    # Apache is intentionally offline. Do not run occ (or write a log) during restic.
+    load_run
+    id=$previous
+    if assert_pause; then mode=true; fi
+  else
+    mode=$(curl -q -fs --noproxy '*' --max-time 3 -H 'Host: localhost' http://nextcloud/status.php |
+      jq -r '.maintenance | select(type == "boolean")') || mode=null
+  fi
   if [[ $mode != true && $mode != false ]]; then mode=null; error=app_unknown; fi
-  if [[ -f /tmp/alarm ]]; then error=check_run; fi
+  if [[ -f /state/alarm && -e $gate/hold ]]; then error=check_run; fi
   if [[ -e /state/run ]]; then
     jq -c --argjson mode "$mode" --arg error "$error" '
       {state,runId,started,maintenance:$mode,error:(.error // (if $error=="" then null else $error end))}' /state/run
@@ -63,14 +70,14 @@ request() {
 
 check_job() {
   local row run phase since ops
-  [[ -e /state/run ]] || return 0
+  [[ -e /state/run ]] || { [[ ! -e $gate/hold ]]; return; }
   row=$(jq -er '[.runId,.state,.started]|@tsv' /state/run) || return 1
   IFS=$'\t' read -r run phase since <<<"$row"
   case $phase in
-    finished|failed) return 0 ;;
+    finished|failed) [[ ! -e $gate/hold ]]; return ;;
     blocked) return 1 ;;
-    prepared) (( $(date +%s) - since < 21600 )) || return 1 ;;
-    *) (( $(date +%s) - since < 900 )) || return 1
+    prepared) (load_run && id=$previous && assert_pause) || return 1 ;;
+    *) (( $(date +%s) - since < 2100 )) || return 1
        if flock -n /state/lock true; then return 1; fi ;;
   esac
   ops=$(operations backrest) || return 1
@@ -78,6 +85,7 @@ check_job() {
     bash /opt/helper/backup.sh recover "$run" >/dev/null 2>&1
     return
   fi
+  (( $(date +%s) - since < 21600 )) || return 1
   jq -e --arg run "$run" '
     [.operations[] | select(.operationBackup != null and .planId=="nextcloud" and
       (.id+"-"+.unixTimeStartMs)==$run and .status=="STATUS_INPROGRESS" and .unixTimeEndMs==null)] | length==1' <<<"$ops" >/dev/null
@@ -86,10 +94,10 @@ check_job() {
 watchdog() {
   while :; do
     if check_job 2>/dev/null; then
-      rm -f /tmp/alarm
+      rm -f /state/alarm
     else
-      [[ -e /tmp/alarm ]] || echo 'ALERT nextcloud backup: unresolved job, inspect maintenance immediately' >&2
-      touch /tmp/alarm
+      [[ -e /state/alarm ]] || echo 'ALERT nextcloud backup: unresolved job, inspect maintenance immediately' >&2
+      touch /state/alarm
     fi
     sleep 10
   done
@@ -100,9 +108,11 @@ main() {
   address=$(getent ahostsv4 nc-control-only | awk 'NR==1 {print $1}')
   [[ -n $address && -r $header && -w /state && -w /dump ]]
   if [[ ${1:-} == health ]]; then
-    [[ ! -e /tmp/alarm ]]
+    [[ ! -e /state/alarm ]]
     curl -q -fsS --noproxy '*' --max-time 5 -H @"$header" "http://$address:8080/backup/status" |
-      jq -e '.maintenance != null' >/dev/null
+      jq -se 'length==1 and (.[0] | .maintenance != null or
+        (.state=="draining" or .state=="enabling" or .state=="releasing"))' >/dev/null
+    if [[ -e $gate/hold ]]; then exit 0; fi
     [[ $(sql 'SELECT 1') == 1 ]]
     exit
   fi

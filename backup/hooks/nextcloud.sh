@@ -8,8 +8,8 @@ status() { "${http[@]}" --max-time 10 "$url/status"; }
 
 case ${1:-} in
   status) status | jq -e '{state,runId,started,maintenance,error}'; exit ;;
-  prepare) event=START; expected=prepared; seconds=900 ;;
-  finish) event=END; expected=finished; seconds=120 ;;
+  prepare) event=START; expected=prepared; seconds=2100 ;;
+  finish) event=END; expected=finished; seconds=210 ;;
   *) exit 64 ;;
 esac
 id=$(operations localhost | run_id "$event") || exit 1

@@ -29,6 +29,11 @@ services:
       net.unraid.docker.icon: 'https://raw.githubusercontent.com/linuxserver/docker-templates/master/linuxserver.io/img/nextcloud-logo.png'
       net.unraid.docker.webui: ''
       net.unraid.docker.shell: ''
+  nextcloud-cron:
+    labels:
+      net.unraid.docker.managed: 'composeman'
+      net.unraid.docker.webui: ''
+      net.unraid.docker.shell: ''
   nextcloud-backup-helper:
     labels:
       net.unraid.docker.managed: 'composeman'

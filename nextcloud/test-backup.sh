@@ -10,7 +10,7 @@ DB_USER=$(id -un) DB_PASSWORD='' DB_DATABASE=postgres
 source nextcloud/helper/backup.sh
 source backup/hooks/operations.sh
 source nextcloud/helper/server.sh
-state_dir=$work/state dump_dir=$work/dump
+state_dir=$work/state dump_dir=$work/dump gate=$work
 mkdir "$state_dir" "$dump_dir" "$work/files"
 export PGHOST=$work PGPORT=55439
 unset PGSERVICE PGSERVICEFILE PGHOSTADDR PGOPTIONS RESTIC_PASSWORD RESTIC_PASSWORD_FILE RESTIC_PASSWORD_COMMAND RESTIC_REPOSITORY_FILE
@@ -43,7 +43,10 @@ one=101-1797886093991 two=102-1797886094991
 reject worker prepare "$one"
 [[ ! -e $state_dir/run && ! -e $work/on ]]
 writers_supported() { return 0; }
-pause_and_drain() { touch "$work/paused"; }
+start_pending() { return 0; }
+pause_and_drain() { touch "$work/paused"; paused=true; }
+fingerprint() { echo test-config; }
+own_hold() { [[ -e $work/paused ]]; }
 resume_own_pause() { rm "$work/paused"; }
 touch "$work/on"
 reject worker prepare "$one"
@@ -92,6 +95,9 @@ confirmed_stop "$one" <<<"$terminal"
 reject confirmed_stop "$two" <<<"$terminal"
 reject confirmed_stop "$one" <<<"${terminal/USER_CANCELLED/SYSTEM_CANCELLED}"
 reject confirmed_stop "$one" <<<"$fixture"
+confirmed_stop "$one" <<<"${terminal/USER_CANCELLED/SUCCESS}"
+confirmed_stop "$one" <<<"${terminal/USER_CANCELLED/WARNING}"
+reject confirmed_stop "$one" <<<"${terminal/USER_CANCELLED/ERROR}"
 confirmed_stop "$one" < <(jq '.operations[].status="STATUS_ERROR"' <<<"$terminal")
 header=$work/header
 { printf 'Authorization: Bearer '; openssl rand -hex 32; } >"$header"

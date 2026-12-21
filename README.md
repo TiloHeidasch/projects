@@ -42,7 +42,7 @@ projects/
 | `jdownloader` | cloudflared, jdownloader | Download manager |
 | `jellyfin` | jellyfin, cloudflared, radarr, sonarr, prowlarr, sabnzbd, gluetun, jellyseerr | Media server + *arr stack |
 | `monitoring` | dozzle | Docker logs UI |
-| `nextcloud` | cloudflared, broker, database, collabora, nextcloud | Cloud storage + office |
+| `nextcloud` | cloudflared, broker, database, collabora, nextcloud, nextcloud-cron, nextcloud-backup-helper | Cloud storage + office |
 | `open_webui` | cloudflared, open-webui | Open WebUI (Ollama frontend) |
 | `vaultwarden` | cloudflared, vaultwarden | Password manager |
 
@@ -53,37 +53,87 @@ projects/
 **Stand 21.12.2026:** Kein Plan in Git. Nur der Unraid-Agent ändert nach gemeinsamer
 Freigabe den vorhandenen Plan `nextcloud` in Backrest. Keine zweite Konfigurationsdatei.
 Zeit 02:00 lokal, Aufbewahrung, andere Pläne und alle fünf Repo-Hooks erhalten.
-Der Helper antwortet derzeit mit `writer_barrier_unverified` und verweigert START.
-`nextcloud/helper/backup.sh` enthält **keine produktive Schreibersperre**. Die drei
-Funktionen für Unterstützung, Pause und Wiederaufnahme sind bewusst gesperrt.
-Kein Umgehen über Umgebungsvariable oder API.
+`writer_barrier_unverified` bedeutet fehlende Dienstsperre oder falsche Mounts.
+Kein Umgehen über Umgebungsvariable oder API. Noch keine Produktionsfreigabe.
+
+### Schreibpause und Cron
+
+`nextcloud/gate.sh` hält `writers` gemeinsam für die gesamte Lebensdauer von
+Apache (einschließlich Initialisierung), jedem `cron.php` und freigegebenen CLI-Aufruf.
+Die App- und Cron-Container sehen `/gate` nur lesend. Der Helper veröffentlicht
+seine Lauf-ID atomar in `hold`. Neue Prozesse prüfen diese Datei **nach** dem
+Sperrerwerb. Apache bekommt WINCH und schließt seine Listener. Bestehende Anfragen
+laufen aus, der Elternprozess wartet ohne erzwungenen Abbruch. Während der Pause
+sind auch Lesezugriffe gesperrt. Der Tunnel kann dann einen Gatewayfehler liefern.
+WebDAV und Collabora/WOPI laufen über denselben Apache; noch nicht übertragene
+Änderungen im Editor sind nicht im Snapshot. Keine zusätzlichen HTTP-Einstiege.
+
+Erst die exklusive Sperre (max. 1100 s), die beiden Dienstsperren und die Prüfung
+auf weitere DB-Verbindungen erlauben die zweite Wartungsprüfung und `occ --on`.
+Die Sperrdatei bleibt über den ganzen Upload und Neustarts erhalten. `occ` benötigt
+laut Nextcloud 35 `checkServer()` ein schreibbares Datenverzeichnis. Während des
+Uploads verwendet die Statusabfrage nur Journal und Config-Fingerabdruck; kein occ.
+Bei verändertem Fingerabdruck oder abweichender ID bleibt die Sperre bestehen.
+
+CLI-Jobs ausschließlich als UID 33 über `bash /opt/gate.sh occ …` ausführen.
+Direktes `php occ`, `php cron.php`, interaktive Wartungsänderungen, Host-Schreibzugriffe,
+weitere Container mit Schreibmounts und fremde DB-Clients liegen außerhalb der
+kooperativen Sperre. Bei solchen Schreibern keine Aktivierung. Keine Updates,
+Mover-/Restore-Arbeiten oder Stack-Neuerstellung während der Sicherung.
 
 ### Vor dem Rollout
 
-1. Apache/mod_php: Neue Schreiber am Eintritt sperren, bestehende Requests inklusive
-   WebDAV, Collabora-Rückrufen und Dateischreibzugriffen bis zum Ende verfolgen.
-   `occ maintenance:mode --on`, eine Wartezeit oder eine leere `pg_stat_activity`
-   belegen das allein nicht. Nextcloud meldete `cron`, letzter gemeldeter Lauf
-   01.05.2026; kein Cron-Dienst im Stack. Tatsächlichen Auslöser und externe CLI-Jobs
-   ermitteln, in dieselbe Sperre einbeziehen, Eigentum an der Pause persistent
-   festhalten. Gleichzeitige administrative Wartungsänderungen ausschließen.
-   Schreibende Logs im Datenpfad berücksichtigen. Erst mit diesen Nachweisen die
-   drei Funktionen in Git ersetzen und `occ` mit den eingeschränkten Mounts testen.
+1. Nextcloud meldete `cron`, zuletzt 01.05.2026. Kein laufender crond im App-Container,
+   kein Host- oder Container-Auslöser gefunden. Das Image enthält zwar eine Crontab,
+   startet sie aber beim Apache-Start nicht. Vor Umstellung externe Automationen prüfen.
+   Stichprobe: 15.501 Jobs, 15.500 ohne bisherigen Lauf, nicht zwingend alle fällig.
+   `nextcloud-cron` startet zum nächsten Fünfminutentermin, nice 15, höchstens zwei
+   CPUs, keine parallele Ausführung und kein Nachholen verpasster Zeitfenster.
+   Nextcloud wählt bis zu 14 min neue Jobs aus; einzelne Arbeiten können länger dauern.
+   Ersten Termin beaufsichtigen, CPU, I/O, freien Speicher, Jobfehler und `lastcron`
+   beobachten. Kein zusätzlicher manueller Cron. Erst nach stabilen Läufen weiter.
 2. Das Share `nextcloud` muss ohne SMB/NFS-Export bleiben. Auch Disk-Shares,
    alternative Freigaben und Hostzugriffe prüfen. Kein weiterer Plan darf den
    Steuerordner einschließen. Unraid-Freiraum auf den tatsächlich infrage kommenden
    Datenträgern prüfen; `df` auf dem User-Share liefert nur einen Gesamtwert.
 3. Lokal mit Bash, jq, PostgreSQL 14 und Restic als Nicht-root:
    `bash nextcloud/test-backup.sh`. Echte lokale Datenbank und Restore, simulierte
-   Nextcloud-Schreiber. Dann Image-Build und Integrationsprobe auf isolierter
-   Infrastruktur. Keine Produktionsprobe mit Ausfall vor dem Nachtfenster.
+   Nextcloud-Schreiber. `nextcloud/test-writers.sh` ist nur für eine vorbereitete
+   Wegwerf-VM, nie für mini. Separat Image-Build und Integrationsprobe mit den
+   tatsächlichen Compose-Mounts. Keine Produktionsprobe mit Ausfall vor dem Nachtfenster.
 4. Erst nach Review und Merge, ohne laufenden Backup-/Restore-Job, GitOps-Sync und
    regulären Stack-Start im Wartungsfenster durchführen. Beide Startskripte rufen
    `09_backup_control.sh` vor den Stacks auf. Es prüft/erzeugt die interne Bridge,
    private Verzeichnisse (33:33, 0700) und bei Erstinstallation die Header-Datei
-   (0400). Bei verlorenem Netz vor Plugin-Autostart den GitOps-Startpfad verwenden.
+   (0400), die vier dauerhaften Lock-Dateien und die Unraid-Alarmprüfung. Vor dem
+   ersten Start niemals App oder Cron einzeln am Preflight vorbei starten. Bei
+   verlorenem Netz vor Plugin-Autostart den GitOps-Startpfad verwenden.
    Die festgeschriebenen Nextcloud-Digests zusammen aktualisieren. Backrest-Updates
    erfordern erneuten Hook-Test. Keine Konfigurationsausgabe mit aufgelöster Umgebung.
+
+### Nachweis und Grenzen des Labortests (21.12.2026)
+
+Isolierte Linux-VM ohne externe Netzverbindung: Nextcloud 35.0.4, PHP 8.5.14,
+Apache 2.4.72 prefork/mod_php, PostgreSQL 17, ext4, UID 33. Standard-Apache-Start
+über eine Laboranbindung an die Gate-Skripte; keine Docker- oder Unraid-Abnahme.
+Der Test nutzt ein synthetisches Konto, lokale Cron-Aufgaben und einen lokal
+gestarteten OpenSSH-SFTP-Server über stdio, keine produktive SSH-Verbindung.
+Die START-Freigabe ist simuliert; nach Neustart liefert ein lokaler HTTP-Testdienst
+die terminale Backrest-Operation. Separater Restore-Test mit PostgreSQL 14.25.
+
+1. In der VM `nc-gate-lab` mit den im Test genannten Voraussetzungen und dem
+   persistenten Gate, Journal, Config, Daten und DB `bash /test-writers.sh` starten.
+   Der Test hält ein echtes `cron.php` per STOP/CONT in der Sperre, startet einen
+   parallelen WebDAV-Download und -Upload, prüft Abweisung weiterer Zugriffe und
+   vergleicht die Dateiinhalte von `config/` und `data/` vor/nach dem Restic-Lauf.
+   Auch Transportfehler und abgebrochener START müssen zum Normalbetrieb führen.
+2. Bei `READY` mit aktivem Hold VM ausschalten, dieselbe persistente Platte wieder
+   einbinden, Dienste neu starten. `bash /test-writers.sh reboot` prüft fehlendes
+   END, Wiederaufnahme nach bestätigtem Erfolg, fremde Wartung und veränderte
+   Config. Die letzte Negativprobe hinterlässt absichtlich eine blockierte Testinstanz.
+3. Vor Produktivbetrieb noch Docker-Images, die Unraid-Sperren über getrennte
+   Bind-Mounts, vollständigen Backrest-Lauf mit den echten Hooks, WOPI-Speichern,
+   externe SFTP-Verbindung und tatsächlichen Empfang der Unraid-Meldung abnehmen.
 
 ### Abnahme der Infrastruktur ohne Wartung
 
@@ -123,32 +173,39 @@ und wird vor der Wartung abgewiesen. Keine Hook-Testschaltfläche zum Starten ve
 `taskbackup.go`: START vor Unlock und Pfadauflösung; bei fatalem START kein END.
 Repo-Hooks laufen vor Plan-Hooks. END auch bei normalen Backup-Fehlern nach START,
 aber nicht garantiert nach Kontextabbruch. Kein eigener fixer Command-Hook-Timeout
-gefunden; `WaitDelay` von 5 s ist keine Laufzeitgrenze. Client: 900/120/10 s für
+gefunden; `WaitDelay` von 5 s ist keine Laufzeitgrenze. Client: 2100/210/10 s für
 prepare/finish/status, Dump: 600 s. HTTP-Verlust führt zu Statusabgleich und Fehler.
 Ein END-Fehler löscht keinen bereits erstellten Snapshot. Partial/Warning niemals als
 Restore-Nachweis werten. Nach Restore Wartungsstatus der gesicherten Config beachten.
 
 ### Alarm, Wiederanlauf und Rückbau
 
-Der Watchdog prüft alle 10 s. Alter allein entriegelt nie. Nur bestätigter
-Benutzerabbruch oder fehlgeschlagener START mit passender terminaler Backup-Operation
-erlauben automatische Nachholung aus `prepared`. Systemabbruch, verlorene Operation,
+Der Watchdog prüft alle 10 s. Alter allein entriegelt nie. Bestätigter Erfolg,
+Warnung, Benutzerabbruch oder Fehler mit belegtem START-Fehler bzw. END-Ereignis
+der exakt zugehörigen terminalen Operation erlauben Nachholung aus `prepared`.
+`nextcloud/watch.sh` prüft unabhängig einmal pro Minute per Unraid-Plugin-Crontab
+und meldet blockierte Freigaben über `notify` (Wiederholung nach 15 Minuten).
+Bei Hostausfall kann nur ein externes Monitoring alarmieren. Systemabbruch, verlorene Operation,
 unterbrochener Eigentumswechsel oder unklare Pause: Alarm und manuelle Prüfung.
 Nach Neustart Zustand aus `/mnt/user/nextcloud/.backup-control/state/run` mit
 Status und Backrest-Operationshistorie abgleichen. Nicht löschen oder umschreiben.
 
 1. Neue Starts unterbinden. Dieselbe ID, terminalen Status, Ende aller zugehörigen
    Restic-/Upload-Prozesse und fehlende aktive Helper-Operation unabhängig bestätigen.
-2. Nur bei eindeutig eigener Wartung und ohne fremde Wartungsanforderung darf der
-   Betreiber im Notfall die dokumentierte eigene Schreibpause zurücknehmen und über
-   den autorisierten Nextcloud-Betriebsweg als `www-data` im App-Verzeichnis
-   `php occ maintenance:mode --off` ausführen. Bei unklarer Eigentümerschaft eskalieren.
-3. `php occ status --output=json`, `/status.php`, Webzugriff und Job-Ausführung prüfen.
-   Bei blockiertem Journal vor erneutem Start eine geprüfte Recovery-Änderung via Git
-   vornehmen. Keinen fingierten END schicken. Ungeklärte Snapshots nicht verwenden.
+2. Bei `prepared` zunächst die Erreichbarkeit der Backrest-Operations-API über GitOps
+   wiederherstellen. Für `blocked` oder unklaren Eigentumswechsel eskalieren. Nur
+   nach eindeutigem Nachweis der eigenen Pause, ohne fremde Wartungsanforderung
+   und mit geprüftem Recovery-Commit die Wartung unter Sperre beenden, den Status
+   verifizieren und zuletzt den passenden Hold zurücknehmen. Keine manuelle
+   Containeränderung und kein fingiertes END.
+3. `bash /opt/gate.sh occ status --output=json`, `/status.php`, Webzugriff und
+   Job-Ausführung prüfen. Ungeklärte Snapshots nicht verwenden.
 4. Rückbau erst im Leerlauf: gegebenenfalls Plan-Hooks und zusätzliche Quelle gemeinsam
    zurücknehmen, Git-Änderung revertieren und beide Stacks regulär ausrollen. Nur die
-   leere Bridge danach entfernen; Zustand, Secret und letzten Dump gesondert behandeln.
+   leere Bridge danach entfernen. Vor Entfernen von `nextcloud/watch.sh` die von
+   `09_backup_control.sh` verwaltete `/boot/config/plugins/dynamix/nextcloud-backup-watch.cron`
+   über GitOps zurücknehmen und `update_cron` ausführen. Zustand, Secret und letzten
+   Dump gesondert behandeln.
 
 ## compose.yaml Conventions
 

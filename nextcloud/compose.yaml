@@ -67,11 +67,15 @@ services:
   # NEXTCLOUD
   # ---------------------------------------------------------
   nextcloud:
-    image: nextcloud:35.0.4@sha256:5595ae2387a168ecb18f68deb26bd6d18da38e10da689a1b229cc74a231a40cc
+    image: &nc_image nextcloud:35.0.4@sha256:5595ae2387a168ecb18f68deb26bd6d18da38e10da689a1b229cc74a231a40cc
     restart: unless-stopped
-    volumes:
+    entrypoint: ["bash", "/opt/gate.sh", "web"]
+    stop_grace_period: 20m
+    volumes: &writer_mounts
       - ${NEXTCLOUD_DATA}:/var/www/html/data
       - ${NEXTCLOUD_CONFIG_LOCATION}:/var/www/html
+      - ./gate.sh:/opt/gate.sh:ro
+      - /mnt/user/nextcloud/.backup-control/gate:/gate:ro
     environment: &app_environment
       - DB_DATABASE=${DB_DATABASE}
       - DB_USER=${DB_USER}
@@ -94,7 +98,7 @@ services:
       broker:
         condition: service_healthy
     healthcheck:
-      test: curl -f http://localhost/status.php || exit 1
+      test: ["CMD", "bash", "/opt/gate.sh", "health-web"]
       interval: 30s
       timeout: 10s
       retries: 5
@@ -103,6 +107,33 @@ services:
       resources:
         limits:
           cpus: "7"
+
+  # ---------------------------------------------------------
+  # NEXTCLOUD CRON
+  # ---------------------------------------------------------
+  nextcloud-cron:
+    image: *nc_image
+    restart: unless-stopped
+    user: "33:33"
+    entrypoint: ["bash", "/opt/gate.sh", "cron"]
+    stop_grace_period: 20m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes: *writer_mounts
+    environment: *app_environment
+    depends_on:
+      nextcloud:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "bash", "/opt/gate.sh", "health-cron"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: "2"
 
   # ---------------------------------------------------------
   # NEXTCLOUD BACKUP HELPER
@@ -134,7 +165,9 @@ services:
     volumes:
       - ${NEXTCLOUD_CONFIG_LOCATION}:/var/www/html:ro
       - ${NEXTCLOUD_CONFIG_LOCATION}/config:/var/www/html/config
-      - ${NEXTCLOUD_DATA}:/var/www/html/data:ro
+      # occ checkServer() requires writable data, including maintenance:mode.
+      - ${NEXTCLOUD_DATA}:/var/www/html/data
+      - /mnt/user/nextcloud/.backup-control/gate:/gate
       - /mnt/user/nextcloud/db-backup:/dump
       - /mnt/user/nextcloud/.backup-control/state:/state
       - type: bind
