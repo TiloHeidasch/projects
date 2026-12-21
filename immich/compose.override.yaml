@@ -1,4 +1,9 @@
 services:
+  immich-lan:
+    labels:
+      net.unraid.docker.managed: 'composeman'
+      net.unraid.docker.webui: 'http://10.0.0.11:2283'
+      net.unraid.docker.shell: 'sh'
   immich-server:
     labels:
       net.unraid.docker.managed: 'composeman'

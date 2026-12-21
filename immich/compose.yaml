@@ -14,6 +14,25 @@ services:
           cpus: "2"
 
   # ---------------------------------------------------------
+  # LAN ONLY — keep the tunnel pointed directly at immich-server
+  # ---------------------------------------------------------
+  immich-lan:
+    image: caddy:2-alpine
+    restart: always
+    configs:
+      - source: immich-lan
+        target: /etc/caddy/Caddyfile
+    ports:
+      - '10.0.0.11:2283:2283'
+    depends_on:
+      immich-server:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          cpus: "2"
+
+  # ---------------------------------------------------------
   # IMMICH SERVER
   # ---------------------------------------------------------
   immich-server:
@@ -25,8 +44,6 @@ services:
       - .env
     environment:
       REDIS_HOSTNAME: broker
-    # ports:
-    #   - '2283:2283'
     depends_on:
       broker:
         condition: service_healthy
@@ -96,3 +113,20 @@ services:
       resources:
         limits:
           cpus: "4"
+
+configs:
+  immich-lan:
+    content: |
+      {
+        admin off
+      }
+      :2283 {
+        # Match the TCP peer, never a client-supplied forwarding header.
+        @home remote_ip 10.0.0.0/16
+        handle @home {
+          reverse_proxy immich-server:2283
+        }
+        handle {
+          respond 403
+        }
+      }
