@@ -14,9 +14,28 @@ cleanup() {
   exit "$rc"
 }
 trap cleanup EXIT
-[[ $EUID == 999 && $PWD == /var/lib/postgresql/data && $(stat -f -c %T .) == tmpfs ]]
-[[ $(ls -1 /sys/class/net) == lo && $(pg_restore --version) == *' 14.'* ]]
+stage=uid
+[[ $EUID == 999 ]]
+stage=directory
+[[ $PWD == /var/lib/postgresql/data ]]
+stage=ramfs
+[[ $(stat -f -c %T .) == tmpfs && -w . ]]
+stage=network
+if [[ $(ls -1 /sys/class/net) != lo ]]; then
+  echo "Non-loopback interfaces: $(find /sys/class/net -mindepth 1 ! -name lo | wc -l)"
+  for device in /sys/class/net/*; do
+    [[ ${device##*/} == lo ]] || printf 'link-type=%s state=%s\n' "$(<"$device/type")" "$(<"$device/operstate")"
+  done
+  exit 1
+fi
+stage=client
+[[ $(pg_restore --version) == *' 14.'* ]]
 [[ ! -e cluster && ! -e snapshot.dump ]]
+if [[ ${1:-} == preflight ]]; then
+  command -v pg_amcheck >/dev/null
+  echo 'Isolation preflight passed'
+  exit 0
+fi
 stage=archive
 cat >snapshot.dump
 [[ $(stat -c %s snapshot.dump) == 25257008 && $(head -c5 snapshot.dump) == PGDMP ]]

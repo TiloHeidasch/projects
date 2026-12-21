@@ -41,6 +41,7 @@ api() {
   .volumes[0].read_only and (.ports==null) and (.environment==null))' >/dev/null
 docker image inspect "$("${compose[@]}" config --images)" >/dev/null
 trap cleanup EXIT
+"${compose[@]}" run --rm --no-deps --pull never -T verify preflight </dev/null
 stage=snapshot
 api GetOperations <<<'{"selector":{}}' | jq -e --arg id "$snapshot" '
   any(.operations[]; .id=="10846" and .operationBackup!=null and .status=="STATUS_SUCCESS" and
