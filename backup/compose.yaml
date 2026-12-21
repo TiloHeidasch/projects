@@ -17,8 +17,18 @@ services:
   # BACKREST
   # ---------------------------------------------------------
   backrest:
-    image: garethgeorge/backrest:latest
+    image: local/backrest-nextcloud:1.15.1
     restart: unless-stopped
+    networks:
+      - default
+      - backup_control
+    sysctls:
+      net.ipv4.ip_forward: "0"
+    build:
+      context: ./hooks
+      dockerfile_inline: |
+        FROM garethgeorge/backrest:1.15.1@sha256:6336dc6ec7d0daf4a2256235b1191e548d2d4d93bbd038e92fbb912822a37e5d
+        RUN apk add --no-cache jq && test -x /usr/bin/curl && test -x /bin/bash
     volumes:
       - ${BACKREST_CONFIG_PATH}:/config
       - ${BACKREST_CACHE_PATH}:/cache
@@ -26,6 +36,13 @@ services:
       - ${BACKREST_REPOS_PATH}:/repos
       - ${BACKREST_SSH_PATH}:/root/.ssh
       - ${BACKUP_SOURCE_PATH}:/backup:ro
+      - ./hooks:/opt/nc-hooks:ro
+      - type: bind
+        source: /mnt/user/nextcloud/.backup-control/authorization
+        target: /run/secrets/nc-header
+        read_only: true
+        bind:
+          create_host_path: false
     ports:
       - ${BACKREST_PORT}:9898
     environment:
@@ -33,16 +50,16 @@ services:
       - BACKREST_CONFIG=/config/config.json
       - XDG_CACHE_HOME=/cache
       - TZ=${TZ}
-    deploy:
-      resources:
-        limits:
-          cpus: "4"
     healthcheck:
       test: wget --no-verbose --tries=1 --spider http://localhost:9898/ || exit 1
       interval: 30s
       timeout: 10s
       retries: 5
       start_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: "4"
 
   # ---------------------------------------------------------
   # DUPLICATI
@@ -63,9 +80,15 @@ services:
 #      resources:
 #        limits:
 #          cpus: "4"
+
 #    healthcheck:
 #      test: wget --no-verbose --tries=1 --spider http://localhost:8200/ || exit 1
 #      interval: 30s
 #      timeout: 10s
 #      retries: 5
 #      start_period: 30s
+
+networks:
+  backup_control:
+    external: true
+    name: backup_control

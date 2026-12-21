@@ -1,6 +1,8 @@
 #!/bin/bash
 
 PROJECTS_DIR="$(cd "$(dirname "$0")" && pwd)"
+control_ready=true
+bash "$PROJECTS_DIR/09_backup_control.sh" || control_ready=false
 
 echo "Starting all compose projects..."
 echo "================================"
@@ -8,6 +10,10 @@ echo ""
 
 for dir in "$PROJECTS_DIR"/*/; do
   project=$(basename "$dir")
+  if ! $control_ready && [[ $project == backup || $project == nextcloud ]]; then
+    echo "Skipping $project: backup_control preflight failed" >&2
+    continue
+  fi
 
   if [ ! -f "$dir/compose.yaml" ]; then
     echo "⚠ Skipping $project (no compose.yaml found)"
@@ -22,9 +28,7 @@ for dir in "$PROJECTS_DIR"/*/; do
     OLD_TIMES=$(docker compose -f "$dir/compose.yaml" -f "$dir/compose.override.yaml" ps -q 2>/dev/null | xargs -r docker inspect --format='{{.State.StartedAt}}' 2>/dev/null | sort)
   fi
 
-  docker compose -f "$dir/compose.yaml" -f "$dir/compose.override.yaml" up -d --pull always --build --remove-orphans
-
-  if [ $? -eq 0 ]; then
+  if docker compose -f "$dir/compose.yaml" -f "$dir/compose.override.yaml" up -d --pull always --build --remove-orphans; then
     echo "✓ $project started successfully"
 
     # After up: capture new container start times
@@ -51,3 +55,4 @@ done
 
 echo "================================"
 echo "All projects processed!"
+$control_ready

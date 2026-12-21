@@ -67,12 +67,12 @@ services:
   # NEXTCLOUD
   # ---------------------------------------------------------
   nextcloud:
-    image: nextcloud:latest
+    image: nextcloud:35.0.4@sha256:5595ae2387a168ecb18f68deb26bd6d18da38e10da689a1b229cc74a231a40cc
     restart: unless-stopped
     volumes:
       - ${NEXTCLOUD_DATA}:/var/www/html/data
       - ${NEXTCLOUD_CONFIG_LOCATION}:/var/www/html
-    environment:
+    environment: &app_environment
       - DB_DATABASE=${DB_DATABASE}
       - DB_USER=${DB_USER}
       - DB_PASSWORD=${DB_PASSWORD}
@@ -103,3 +103,65 @@ services:
       resources:
         limits:
           cpus: "7"
+
+  # ---------------------------------------------------------
+  # NEXTCLOUD BACKUP HELPER
+  # ---------------------------------------------------------
+  nextcloud-backup-helper:
+    image: local/nextcloud-backup-helper:35.0.4-pg14
+    restart: unless-stopped
+    networks:
+      default: {}
+      backup_control:
+        aliases: [nc-control-only]
+    sysctls:
+      net.ipv4.ip_forward: "0"
+    build:
+      context: ./helper
+      dockerfile_inline: |
+        FROM postgres:14@sha256:c0e9c0e9bac7e4c1834b698217a03ee5c708de30d313c84a506972de0e24b059 AS pg
+        FROM nextcloud:35.0.4@sha256:5595ae2387a168ecb18f68deb26bd6d18da38e10da689a1b229cc74a231a40cc
+        COPY --from=pg /usr/lib/postgresql/14/bin/pg_dump /usr/lib/postgresql/14/bin/pg_restore /usr/lib/postgresql/14/bin/psql /usr/local/bin/
+        RUN apt-get update && apt-get install -y --no-install-recommends socat jq && rm -rf /var/lib/apt/lists/* && pg_dump --version && pg_restore --version && psql --version && php -m | grep -qx pdo_pgsql
+        COPY *.sh /opt/helper/
+    user: "33:33"
+    entrypoint: ["bash", "/opt/helper/server.sh"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs:
+      - /tmp:mode=1777,nosuid,nodev,noexec
+    volumes:
+      - ${NEXTCLOUD_CONFIG_LOCATION}:/var/www/html:ro
+      - ${NEXTCLOUD_CONFIG_LOCATION}/config:/var/www/html/config
+      - ${NEXTCLOUD_DATA}:/var/www/html/data:ro
+      - /mnt/user/nextcloud/db-backup:/dump
+      - /mnt/user/nextcloud/.backup-control/state:/state
+      - type: bind
+        source: /mnt/user/nextcloud/.backup-control/authorization
+        target: /run/secrets/nc-header
+        read_only: true
+        bind:
+          create_host_path: false
+      - ../backup/hooks:/opt/nc-hooks:ro
+    environment: *app_environment
+    depends_on:
+      database:
+        condition: service_healthy
+      broker:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "bash", "/opt/helper/server.sh", "health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: "2"
+
+networks:
+  backup_control:
+    external: true
+    name: backup_control

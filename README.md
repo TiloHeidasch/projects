@@ -48,6 +48,108 @@ projects/
 
 ---
 
+## Nextcloud-Backup: Übergabe für mini (Freischaltung gesperrt)
+
+**Stand 21.12.2026:** Kein Plan in Git. Nur der Unraid-Agent ändert nach gemeinsamer
+Freigabe den vorhandenen Plan `nextcloud` in Backrest. Keine zweite Konfigurationsdatei.
+Zeit 02:00 lokal, Aufbewahrung, andere Pläne und alle fünf Repo-Hooks erhalten.
+Der Helper antwortet derzeit mit `writer_barrier_unverified` und verweigert START.
+`nextcloud/helper/backup.sh` enthält **keine produktive Schreibersperre**. Die drei
+Funktionen für Unterstützung, Pause und Wiederaufnahme sind bewusst gesperrt.
+Kein Umgehen über Umgebungsvariable oder API.
+
+### Vor dem Rollout
+
+1. Apache/mod_php: Neue Schreiber am Eintritt sperren, bestehende Requests inklusive
+   WebDAV, Collabora-Rückrufen und Dateischreibzugriffen bis zum Ende verfolgen.
+   `occ maintenance:mode --on`, eine Wartezeit oder eine leere `pg_stat_activity`
+   belegen das allein nicht. Nextcloud meldete `cron`, letzter gemeldeter Lauf
+   01.05.2026; kein Cron-Dienst im Stack. Tatsächlichen Auslöser und externe CLI-Jobs
+   ermitteln, in dieselbe Sperre einbeziehen, Eigentum an der Pause persistent
+   festhalten. Gleichzeitige administrative Wartungsänderungen ausschließen.
+   Schreibende Logs im Datenpfad berücksichtigen. Erst mit diesen Nachweisen die
+   drei Funktionen in Git ersetzen und `occ` mit den eingeschränkten Mounts testen.
+2. Das Share `nextcloud` muss ohne SMB/NFS-Export bleiben. Auch Disk-Shares,
+   alternative Freigaben und Hostzugriffe prüfen. Kein weiterer Plan darf den
+   Steuerordner einschließen. Unraid-Freiraum auf den tatsächlich infrage kommenden
+   Datenträgern prüfen; `df` auf dem User-Share liefert nur einen Gesamtwert.
+3. Lokal mit Bash, jq, PostgreSQL 14 und Restic als Nicht-root:
+   `bash nextcloud/test-backup.sh`. Echte lokale Datenbank und Restore, simulierte
+   Nextcloud-Schreiber. Dann Image-Build und Integrationsprobe auf isolierter
+   Infrastruktur. Keine Produktionsprobe mit Ausfall vor dem Nachtfenster.
+4. Erst nach Review und Merge, ohne laufenden Backup-/Restore-Job, GitOps-Sync und
+   regulären Stack-Start im Wartungsfenster durchführen. Beide Startskripte rufen
+   `09_backup_control.sh` vor den Stacks auf. Es prüft/erzeugt die interne Bridge,
+   private Verzeichnisse (33:33, 0700) und bei Erstinstallation die Header-Datei
+   (0400). Bei verlorenem Netz vor Plugin-Autostart den GitOps-Startpfad verwenden.
+   Die festgeschriebenen Nextcloud-Digests zusammen aktualisieren. Backrest-Updates
+   erfordern erneuten Hook-Test. Keine Konfigurationsausgabe mit aufgelöster Umgebung.
+
+### Abnahme der Infrastruktur ohne Wartung
+
+```bash
+docker network inspect backup_control --format '{{.Driver}} {{.Internal}} {{range .Containers}}{{.Name}} {{end}}'
+docker inspect -f '{{.Name}} {{json .HostConfig.PortBindings}} {{.State.Health.Status}}' backup-backrest-1 nextcloud-nextcloud-backup-helper-1
+docker exec backup-backrest-1 bash /opt/nc-hooks/nextcloud.sh status
+docker exec backup-backrest-1 curl -q -sS --noproxy '*' -o /dev/null -w '%{http_code}\n' http://nextcloud-backup-helper:8080/backup/status
+```
+
+Erwartet: `bridge true`, genau diese zwei Mitglieder, kein Helper-Hostport, nur
+der bestehende Backrest-Port. Status authentifiziert als JSON, ohne Header 401.
+Helper-Healthcheck prüft zusätzlich `SELECT 1` über `database`. SFTP durch einen
+erfolgreichen Repository-Lesevorgang in Backrest nachweisen. Alarm auf Helper-Ausfall,
+`unhealthy` und `ALERT nextcloud backup` vor Freigabe extern anschließen und testen.
+
+### Erst nach Freigabe: Planänderung in Backrest
+
+Zu `/backup/nextcloud/config` und `/backup/nextcloud/data` genau
+`/backup/nextcloud/db-backup/nextcloud.dump` hinzufügen. Nicht PGDATA, `dump.sql`,
+den Steuerordner oder den gesamten Dump-Ordner sichern. Keine Platzhalterdatei.
+`**/cache/**` und `**/tmp/**` treffen auch Nutzerverzeichnisse (1 bzw. 55 gefundene
+Ordner unter `files/`, davon 1 bzw. 8 mit Dateien); vor Freigabe entfernen oder
+auf bestätigte Systempfade begrenzen.
+
+| Plan-Ereignis | synchrones Command, jeweils `ON_ERROR_FATAL` |
+|---|---|
+| `CONDITION_SNAPSHOT_START` | `bash /opt/nc-hooks/nextcloud.sh prepare` |
+| `CONDITION_SNAPSHOT_END` | `bash /opt/nc-hooks/nextcloud.sh finish` |
+
+Backrest [1.15.1](https://github.com/garethgeorge/backrest/tree/528cd166e7529e32f0d82f5c1882160c52d2a082):
+`internal/orchestrator/tasks/hookvars.go` bietet keine Run-ID. Beide Seiten lesen
+`/v1.Backrest/GetOperations`, prüfen genau einen laufenden Plan-Hook, `parentOp`,
+`flowId` und den Backup-Typ. `X-Run-Id` = `<Backup.id>-<Backup.unixTimeStartMs>`.
+Manuelle und geplante Backups durchlaufen dieselben Hooks. Dry-Run ruft START auf
+und wird vor der Wartung abgewiesen. Keine Hook-Testschaltfläche zum Starten verwenden.
+`taskbackup.go`: START vor Unlock und Pfadauflösung; bei fatalem START kein END.
+Repo-Hooks laufen vor Plan-Hooks. END auch bei normalen Backup-Fehlern nach START,
+aber nicht garantiert nach Kontextabbruch. Kein eigener fixer Command-Hook-Timeout
+gefunden; `WaitDelay` von 5 s ist keine Laufzeitgrenze. Client: 900/120/10 s für
+prepare/finish/status, Dump: 600 s. HTTP-Verlust führt zu Statusabgleich und Fehler.
+Ein END-Fehler löscht keinen bereits erstellten Snapshot. Partial/Warning niemals als
+Restore-Nachweis werten. Nach Restore Wartungsstatus der gesicherten Config beachten.
+
+### Alarm, Wiederanlauf und Rückbau
+
+Der Watchdog prüft alle 10 s. Alter allein entriegelt nie. Nur bestätigter
+Benutzerabbruch oder fehlgeschlagener START mit passender terminaler Backup-Operation
+erlauben automatische Nachholung aus `prepared`. Systemabbruch, verlorene Operation,
+unterbrochener Eigentumswechsel oder unklare Pause: Alarm und manuelle Prüfung.
+Nach Neustart Zustand aus `/mnt/user/nextcloud/.backup-control/state/run` mit
+Status und Backrest-Operationshistorie abgleichen. Nicht löschen oder umschreiben.
+
+1. Neue Starts unterbinden. Dieselbe ID, terminalen Status, Ende aller zugehörigen
+   Restic-/Upload-Prozesse und fehlende aktive Helper-Operation unabhängig bestätigen.
+2. Nur bei eindeutig eigener Wartung und ohne fremde Wartungsanforderung darf der
+   Betreiber im Notfall die dokumentierte eigene Schreibpause zurücknehmen und über
+   den autorisierten Nextcloud-Betriebsweg als `www-data` im App-Verzeichnis
+   `php occ maintenance:mode --off` ausführen. Bei unklarer Eigentümerschaft eskalieren.
+3. `php occ status --output=json`, `/status.php`, Webzugriff und Job-Ausführung prüfen.
+   Bei blockiertem Journal vor erneutem Start eine geprüfte Recovery-Änderung via Git
+   vornehmen. Keinen fingierten END schicken. Ungeklärte Snapshots nicht verwenden.
+4. Rückbau erst im Leerlauf: gegebenenfalls Plan-Hooks und zusätzliche Quelle gemeinsam
+   zurücknehmen, Git-Änderung revertieren und beide Stacks regulär ausrollen. Nur die
+   leere Bridge danach entfernen; Zustand, Secret und letzten Dump gesondert behandeln.
+
 ## compose.yaml Conventions
 
 ### Style
