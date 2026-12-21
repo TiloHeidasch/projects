@@ -4,7 +4,9 @@
 
 ## Warum eine Kopie?
 
-`/mnt/user/immich-photo/database/postgres` ist ein Unraid-Share über mehrere Platten. Das Immich-Image für PG19 akzeptiert dessen FUSE-Dateisystem nicht. Als Ziel dient `/mnt/disk1/appdata/immich/postgres19` auf lokalem XFS. Vorher prüfen, dass `appdata` weiter nur disk1 verwendet und der Mover deaktiviert ist. Nie die Quelle durch den gleichnamigen Pfad auf einer einzelnen Platte ersetzen: Dort liegt nur ein Teil des Clusters.
+`/mnt/user/immich-photo/database/postgres` ist ein Unraid-Share über mehrere Platten. Das Immich-Image für PG19 akzeptiert dessen FUSE-Dateisystem nicht. Das geplante Ziel ist `/mnt/user/immich-pg19/cluster`. Nur Unraid verwaltet die Plattenzuordnung. Weder Quell- noch Zielpfade dürfen einzelne Array-Platten adressieren.
+
+**Voraussetzung vor dem Wartungsfenster:** Ein privater, exklusiver Unraid-Share `immich-pg19` auf einem geeigneten Pool ohne sekundären Speicher. Kein SMB/NFS-Export. `--check` muss für den im Container sichtbaren Mount ein unterstütztes lokales Dateisystem melden. Ein normaler Array-Share über FUSE reicht nicht aus. Bei fehlendem Share oder fehlgeschlagener Prüfung PG14 weiterbetreiben und keine Dienste stoppen. Der Testlauf im RAM ersetzt diese Prüfung nicht.
 
 Das Upgrade-Image entfernt VectorChord samt abhängigen Indizes vor `pg_upgrade`. Darum arbeitet es ausschließlich auf der geprüften Kopie. Die PG14-Quelle bleibt separat erhalten. Der alte Cluster hat deaktivierte Seitenprüfsummen; `pg_upgrade` übernimmt diese Einstellung. Das nachträgliche Aktivieren ist eine separate Wartungsaufgabe.
 
@@ -13,11 +15,11 @@ Das Upgrade-Image entfernt VectorChord samt abhängigen Indizes vor `pg_upgrade`
 Nach dem Git-Sync aus `immich/` ausführen. Falls Images fehlen, die per Digest fixierten Images aus `prepare-pg19.sh` und `pg19.yaml` vorab mit `docker pull` laden.
 
 ```bash
-bash prepare-pg19.sh --check
 bash prepare-pg19.sh --rehearse
+bash prepare-pg19.sh --check
 ```
 
-Die Probe nutzt nur synthetische Daten und isolierte Container ohne Netzwerk. Sie prüft die kalte Kopie, den Upgrade-Container, das reguläre PG19-Image, Zeilenzahlen, VectorChord und den Healthcheck. Bei Fehlern die gemeldete Testkopie untersuchen. Sie ist kein Backup.
+Die Probe nutzt nur synthetische Daten im RAM und isolierte Container ohne Netzwerk. Sie prüft die kalte Kopie, den Upgrade-Container, das reguläre PG19-Image, Zeilenzahlen, VectorChord und den Healthcheck. Bei Fehlern die gemeldete Testkopie untersuchen. Sie ist kein Backup.
 
 ## Erst nach Freigabe im Wartungsfenster
 
@@ -29,7 +31,7 @@ set -euo pipefail
 umask 077
 dc() { docker compose -f compose.yaml -f compose.override.yaml "$@"; }
 dc stop -t 120 immich-lan cloudflared immich-server immich-machine-learning
-backup=$(mktemp -d /mnt/disk1/appdata/immich/before-pg19.XXXXXXXX)
+backup=$(mktemp -d /mnt/user/immich-photo/backups/before-pg19.XXXXXXXX)
 echo "$backup"
 dc exec -T database sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > "$backup/immich.dump"
 dc exec -T database pg_restore -f /dev/null < "$backup/immich.dump"

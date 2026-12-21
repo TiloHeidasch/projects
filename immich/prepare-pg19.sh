@@ -10,19 +10,27 @@ target=$(awk '$1=="source:" {print $2}' pg19.yaml)
 source_dir=/mnt/user/immich-photo/database/postgres
 data=/var/lib/postgresql/data
 die() { echo "$*" >&2; exit 1; }
-[[ $target == /mnt/disk1/appdata/immich/postgres19 && $runtime == ghcr.io/immich-app/postgres:19-*@sha256:* ]] || die 'Unexpected overlay'
+[[ $target == /mnt/user/immich-pg19/cluster && $runtime == ghcr.io/immich-app/postgres:19-*@sha256:* ]] || die 'Unexpected overlay'
 mode=${1:---check}
 case $mode in --check|--rehearse|--stage) ;; *) die 'Use --check, --rehearse or --stage' ;; esac
-mountpoint -q /mnt/disk1 && [[ $(realpath /mnt/disk1/appdata/immich) == /mnt/disk1/appdata/immich && $(stat -f -c %T /mnt/disk1/appdata/immich) == xfs ]] || die 'Missing local XFS storage'
 for image in "$old" "$upgrade" "$runtime"; do docker image inspect "$image" >/dev/null; done
 if [[ $mode != --rehearse ]]; then
+  share=${target%/*}
+  [[ -d $share ]] || die "Missing exclusive Unraid share: $share. No migration."
+  # Check the bind mount as PostgreSQL sees it; never create a missing share.
+  fs=$(docker run --rm --network none --mount "type=bind,src=$share,dst=/probe,readonly" \
+    --entrypoint stat "$runtime" -f -c %T /probe)
+  case $fs in
+    xfs|btrfs|zfs|ext2/ext3|ext4|f2fs) ;;
+    *) die "Unsupported PostgreSQL storage ($fs) on $share. No migration." ;;
+  esac
   [[ ! -e $target && ! -L $target && $(cat "$source_dir/PG_VERSION") == 14 ]] || die 'Check source version and occupied target'
   links=$(find "$source_dir" -type l -print -quit)
   [[ -z $links ]] || die 'External links require manual review'
   size=$(du -sk "$source_dir" | cut -f1)
-  free=$(df -Pk /mnt/disk1 | awk 'END {print $4}')
+  free=$(df -Pk "$share" | awk 'END {print $4}')
   ((free > 3 * size + 1048576)) || die 'Insufficient space for copy and upgrade'
-  echo 'PG14 source, XFS target, space and pinned images checked.'
+  echo "PG14 source, Unraid share ($fs), space and images checked."
   if [[ $mode == --check ]]; then exit 0; fi
 fi
 
@@ -51,7 +59,8 @@ start_test() {
 }
 
 if [[ $mode == --rehearse ]]; then
-  trial=$(mktemp -d /mnt/disk1/appdata/immich/pg19-trial.XXXXXXXX)
+  [[ $(stat -f -c %T /dev/shm) == tmpfs ]] || die 'Missing temporary RAM filesystem'
+  trial=$(mktemp -d /dev/shm/immich-pg19-trial.XXXXXXXX)
   target=$trial/source
   mkdir "$target"
   echo "Synthetic trial: $target"
@@ -86,6 +95,6 @@ docker exec "$container" /usr/local/bin/healthcheck.sh
 sql 'SHOW server_version; SHOW data_checksums;'
 stop_test
 echo "Verified PostgreSQL 19, VectorChord 1.5.0 and counts $expected. No cutover."
-if [[ $mode == --rehearse && $trial == /mnt/disk1/appdata/immich/pg19-trial.???????? ]]; then
+if [[ $mode == --rehearse && $trial == /dev/shm/immich-pg19-trial.???????? ]]; then
   rm -rf -- "$trial"
 fi
