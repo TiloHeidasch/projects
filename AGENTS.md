@@ -10,6 +10,7 @@ Docker Compose stacks for Unraid (Compose Manager Plugin). **YAML + bash only.**
 - **Git is single source of truth** – `00_sync.sh` does `git reset --hard origin/main`, discarding all local changes
 - **Secrets never committed** – `.env` is gitignored; edit `.env.example` only
 - **`compose.override.yaml` is plugin-managed** – do not edit manually unless adding/removing a service
+- **Autostart** – every Compose stack must have an `autostart` file containing `true`, including new stacks
 
 ## Dev Workflow (on Unraid)
 

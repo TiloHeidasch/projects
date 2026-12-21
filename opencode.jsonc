@@ -1,0 +1,9 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "permissions": [
+    { "action": "shell", "resource": "ssh -F .opencode/skills/unraid-compose/ssh_config mini *", "effect": "ask" },
+    { "action": "shell", "resource": "ssh -F .opencode/skills/unraid-compose/ssh_config mini bash /boot/config/plugins/compose.manager/projects/00_sync.sh", "effect": "allow" },
+    { "action": "shell", "resource": "ssh -F .opencode/skills/unraid-compose/ssh_config mini bash /boot/config/plugins/compose.manager/projects/01_sync-env-dry-run.sh", "effect": "allow" },
+    { "action": "shell", "resource": "ssh -F .opencode/skills/unraid-compose/ssh_config mini bash /boot/config/plugins/compose.manager/projects/15_image_prune.sh", "effect": "allow" }
+  ]
+}

@@ -1,0 +1,12 @@
+Host mini
+    HostName 10.0.0.11
+    User root
+    IdentityAgent ~/.bitwarden-ssh-agent.sock
+    BatchMode yes
+    StrictHostKeyChecking yes
+    UpdateHostKeys no
+    ConnectTimeout 8
+    ControlPath none
+    ClearAllForwardings yes
+    ForwardAgent no
+    RequestTTY no
