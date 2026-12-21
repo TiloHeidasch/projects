@@ -93,6 +93,8 @@ check_job() {
 
 watchdog() {
   while :; do
+    touch /tmp/heartbeat
+    if [[ -e $gate/hold ]]; then touch /state/heartbeat; fi
     if check_job 2>/dev/null; then
       rm -f /state/alarm
     else
@@ -109,6 +111,7 @@ main() {
   [[ -n $address && -r $header && -w /state && -w /dump ]]
   if [[ ${1:-} == health ]]; then
     [[ ! -e /state/alarm ]]
+    [[ -f /tmp/heartbeat ]] && (( $(date +%s) - $(stat -c %Y /tmp/heartbeat) < 60 )) || exit 1
     curl -q -fsS --noproxy '*' --max-time 5 -H @"$header" "http://$address:8080/backup/status" |
       jq -se 'length==1 and (.[0] | .maintenance != null or
         (.state=="draining" or .state=="enabling" or .state=="releasing"))' >/dev/null

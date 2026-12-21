@@ -61,8 +61,23 @@ reply='{"operations":[{"status":"STATUS_SUCCESS","unixTimeEndMs":"30"},{"status"
 backrest_idle
 mock_processes='55 restic'
 reject backrest_idle
+touch "$work/engine"
+(
+  exec 9<"$work/engine"
+  flock -sn 9
+  reject lock_engine "$work/engine"
+)
+(
+  lock_engine "$work/engine"
+  exec 9<"$work/engine"
+  reject flock -sn 9
+)
 # An operation which appears during build still prevents the up/recreate step.
-if (guard_state() { return 0; }; protected_up backup --force-recreate); then exit 1; fi
+if (
+  guard_state() { return 0; }
+  lock_engine() { return 0; }
+  protected_up backup --force-recreate
+); then exit 1; fi
 grep -q ' build' "$work/compose"
 reject grep -q ' up ' "$work/compose"
 echo 'Stage A standby, lock exclusion and deployment refusal passed'

@@ -125,11 +125,22 @@ Mover-/Restore-Arbeiten oder Stack-Neuerstellung während der Sicherung.
 Alarm und alle Backrest-Operationen. Ein aktiver Prozess, Statusfehler oder ein in
 weniger als 30 Minuten anstehender Termin stoppt die Ausführung. Ein gemeinsames
 `flock` auf `state/lock` schließt neue Helper-Starts während des Deployments aus.
-Nach dem Image-Build wird unmittelbar vor `up` erneut geprüft. `99_all.sh` bricht
-bei Fehlern ab. Vor dem allerersten Sync ist noch die alte Skriptversion installiert:
-Status und Arbeitsbaum separat prüfen. Kein Plugin-Recreate oder paralleler manueller
-Start außerhalb dieses Verfahrens. Für fremde Pläne gibt es keine atomare
-Startsperre zwischen API-Prüfung und Containerwechsel; das Wartungsfenster freihalten.
+Nach dem Image-Build wird unmittelbar vor `up` erneut geprüft. Für den Wechsel
+hält GitOps zusätzlich `restic.lock` exklusiv. Der Backrest-Startwrapper
+`backup/hooks/restic-guard.sh` hält diese Sperre für jedes Restic-Kommando außer
+der Versionsprüfung geteilt bis zum Prozessende. Während des Wechsels werden neue
+Kommandos mit Fehler abgelehnt; laufende Restic-Prozesse verhindern den Wechsel.
+Die Sperre gilt für alle über Backrest gestarteten Restic-Pläne. Keine Plugin-
+Recreates oder manuellen Starts außerhalb dieses Verfahrens. Bei der Erstinstallation
+fehlen die Sperren im alten Backrest-Image und im alten Sync-Skript noch. Deshalb
+Arbeitsbaum und alle Operationen separat kontrollieren und Starts im Wartungsfenster
+bis zur Umstellung ausschließen. `99_all.sh` überspringt die Folgeschritte bei
+gescheitertem Sync. Der erste Rollout erfolgt mit einzeln geprüften Schritten.
+
+`/backup:ro` enthält wie bisher auch die Nextcloud-Konfiguration einschließlich
+`config.php`. Leserechte auf die Backup-Quelle schließen deren vertrauliche Inhalte
+ein. Dem Hook werden keine DB- oder App-Zugangsdaten konfiguriert. Der lokale
+Backrest-Zugang und der Restore-Zugriff müssen entsprechend geschützt bleiben.
 
 ### Nachweis und Grenzen des Labortests (21.12.2026)
 
@@ -200,7 +211,8 @@ Restore-Nachweis werten. Nach Restore Wartungsstatus der gesicherten Config beac
 
 ### Alarm, Wiederanlauf und Rückbau
 
-Der Watchdog prüft alle 10 s. Alter allein entriegelt nie. Bestätigter Erfolg,
+Der Watchdog prüft alle 10 s. Healthcheck und Host-Wächter prüfen zusätzlich das
+Lebenszeichen (max. 60 s alt). Alter allein entriegelt nie. Bestätigter Erfolg,
 Warnung, Benutzerabbruch oder Fehler mit belegtem START-Fehler bzw. END-Ereignis
 der exakt zugehörigen terminalen Operation erlauben Nachholung aus `prepared`.
 `nextcloud/watch.sh` prüft unabhängig einmal pro Minute per Unraid-Plugin-Crontab
@@ -515,7 +527,10 @@ bash 02_sync-env.sh
 
 Starts all compose stacks:
 - Loads both `compose.yaml` and `compose.override.yaml`
-- Pulls latest images (`--pull always`)
+- Pulls latest images (`--pull always`). For `backup` and `nextcloud`, pull and
+  build run separately before the final idle check. `up --pull never --no-build`
+  uses exactly those images and waits for health. A GitOps label derived from
+  `gate.sh` forces Compose to refresh the bind mount when its contents change.
 - Removes orphaned containers (`--remove-orphans`)
 - Updates `started_at` timestamp only when containers actually change
 
@@ -525,7 +540,7 @@ bash 10_start-all.sh
 
 ### `99_all.sh`
 
-Full pipeline — runs `00_sync.sh` → `02_sync-env.sh` → `10_start-all.sh` in sequence. Continues on failure and shows a summary report at the end.
+Full pipeline — runs `00_sync.sh` → `02_sync-env.sh` → `10_start-all.sh` → `15_image_prune.sh`. A blocked or failed sync skips downstream steps. Otherwise continues on failure and shows a summary report at the end. Environment updates (exit 1) are reported as UPDATED.
 
 ```bash
 bash 99_all.sh

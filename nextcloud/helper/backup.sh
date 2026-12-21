@@ -53,6 +53,7 @@ pause_and_drain() {
   local tmp rc deadline
   [[ ! -e $gate/hold && ! -L $gate/hold ]]
   tmp=$(mktemp "$gate/.intent.XXXXXXXX")
+  touch "$state_dir/heartbeat"
   printf '%s\n' "$id" >"$tmp"
   sync "$tmp"
   mv -nT "$tmp" "$gate/hold"

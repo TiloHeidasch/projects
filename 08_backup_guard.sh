@@ -51,9 +51,19 @@ guard_deploy() {
 
 # Pull/build can be slow. Re-read status after that work, immediately before
 # replacing either side. Never try to pull the locally built helper images.
+lock_engine() {
+  exec 197<"$1" || return 1
+  flock -n 197
+}
+
 protected_up() {
   local dir=$1
   shift
+  local revision
+  if [[ ${dir%/} == */nextcloud ]]; then
+    revision=$(sha256sum "$dir/gate.sh") || return 1
+    export NC_GATE_REVISION=${revision%% *}
+  fi
   local compose=(docker compose -f "$dir/compose.yaml" -f "$dir/compose.override.yaml")
   if [[ $# == 0 ]]; then
     "${compose[@]}" pull --ignore-buildable || return 1
@@ -61,9 +71,13 @@ protected_up() {
   else
     "${compose[@]}" build || return 1
   fi
-  require_idle guard_state /mnt/user/nextcloud/.backup-control
-  require_idle backrest_idle
-  "${compose[@]}" up -d --pull never --no-build --remove-orphans --wait --wait-timeout 180 "$@"
+  (
+    # Hold only for the critical switch, not image builds or unrelated stacks.
+    require_idle lock_engine /mnt/user/nextcloud/.backup-control/restic.lock
+    require_idle guard_state /mnt/user/nextcloud/.backup-control
+    require_idle backrest_idle
+    "${compose[@]}" up -d --pull never --no-build --remove-orphans --wait --wait-timeout 180 "$@"
+  )
 }
 
 require_idle() {

@@ -23,14 +23,8 @@ for dir in "$root/.backup-control" "$root/.backup-control/state" "$root/.backup-
   [[ ! -L $dir && -d $dir && $(stat -c %u:%g:%a "$dir") == 33:33:700 ]]
 done
 gate=$root/.backup-control/gate
-lock=$root/.backup-control/state/lock
-if [[ ! -e $lock && ! -L $lock ]]; then
-  install -m 0600 -o 33 -g 33 /dev/null "$lock"
-fi
-[[ -f $lock && ! -L $lock && $(stat -c %u:%g:%a "$lock") == 33:33:600 ]]
 # Never replace a lock inode while another stack generation could be using it.
-for name in writers web cron job; do
-  path=$gate/$name
+for path in "$gate"/{writers,web,cron,job} "$root/.backup-control/state/lock" "$root/.backup-control/restic.lock"; do
   if [[ ! -e $path && ! -L $path ]]; then
     install -m 0600 -o 33 -g 33 /dev/null "$path"
   fi

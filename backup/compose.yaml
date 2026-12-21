@@ -29,6 +29,8 @@ services:
       dockerfile_inline: |
         FROM garethgeorge/backrest:1.15.1@sha256:6336dc6ec7d0daf4a2256235b1191e548d2d4d93bbd038e92fbb912822a37e5d
         RUN apk add --no-cache jq && test -x /usr/bin/curl && test -x /bin/bash
+        COPY --chmod=0755 restic-guard.sh /usr/local/bin/restic-guard
+        RUN /usr/local/bin/restic-guard version
     volumes:
       - ${BACKREST_CONFIG_PATH}:/config
       - ${BACKREST_CACHE_PATH}:/cache
@@ -37,6 +39,12 @@ services:
       - ${BACKREST_SSH_PATH}:/root/.ssh
       - ${BACKUP_SOURCE_PATH}:/backup:ro
       - ./hooks:/opt/nc-hooks:ro
+      - type: bind
+        source: /mnt/user/nextcloud/.backup-control/restic.lock
+        target: /run/backup-deploy.lock
+        read_only: true
+        bind:
+          create_host_path: false
       - type: bind
         source: /mnt/user/nextcloud/.backup-control/authorization
         target: /run/secrets/nc-header
@@ -47,6 +55,7 @@ services:
       - ${BACKREST_PORT}:9898
     environment:
       - BACKREST_DATA=/data
+      - BACKREST_RESTIC_COMMAND=/usr/local/bin/restic-guard
       - BACKREST_CONFIG=/config/config.json
       - XDG_CACHE_HOME=/cache
       - TZ=${TZ}
