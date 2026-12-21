@@ -128,7 +128,7 @@ services:
     user: "33:33"
     entrypoint: ["bash", "/opt/gate.sh", "cron"]
     # Stage A: change only in a separate reviewed commit after a verified restore.
-    command: ["disabled"]
+    command: ["enabled"]
     labels: *gate_revision
     stop_grace_period: 20m
     cap_drop: [ALL]
