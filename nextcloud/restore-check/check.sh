@@ -21,13 +21,18 @@ stage=directory
 stage=ramfs
 [[ $(stat -f -c %T .) == tmpfs && -w . ]]
 stage=network
-if [[ $(ls -1 /sys/class/net) != lo ]]; then
-  echo "Non-loopback interfaces: $(find /sys/class/net -mindepth 1 ! -name lo | wc -l)"
-  for device in /sys/class/net/*; do
-    [[ ${device##*/} == lo ]] || printf 'link-type=%s state=%s\n' "$(<"$device/type")" "$(<"$device/operstate")"
-  done
-  exit 1
-fi
+# Unraid can expose bonding_masters (not an interface) and dormant kernel
+# tunnel devices even in the Docker 'none' namespace. Reject any usable link.
+[[ -d /sys/class/net/lo ]]
+for device in /sys/class/net/*; do
+  [[ -d $device && ${device##*/} != lo ]] || continue
+  flags=$(<"$device/flags")
+  [[ $flags =~ ^0x[0-9a-fA-F]+$ && $(<"$device/operstate") == down ]]
+  (( (flags & 1) == 0 ))
+done
+awk 'NR>1 && $1!="lo" {exit 1}' /proc/net/route
+if [[ -r /proc/net/ipv6_route ]]; then awk '$NF!="lo" {exit 1}' /proc/net/ipv6_route; fi
+if [[ -r /proc/net/if_inet6 ]]; then awk '$NF!="lo" {exit 1}' /proc/net/if_inet6; fi
 stage=client
 [[ $(pg_restore --version) == *' 14.'* ]]
 [[ ! -e cluster && ! -e snapshot.dump ]]
