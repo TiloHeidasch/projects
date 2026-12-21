@@ -1,0 +1,30 @@
+name: nc-verify-f861de16
+services:
+  verify:
+    image: postgres:14@sha256:c0e9c0e9bac7e4c1834b698217a03ee5c708de30d313c84a506972de0e24b059
+    restart: "no"
+    network_mode: none
+    user: "999:999"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    entrypoint: ["bash", "/check.sh"]
+    working_dir: /var/lib/postgresql/data
+    stdin_open: true
+    tmpfs:
+      - /var/lib/postgresql/data:rw,noexec,nosuid,nodev,uid=999,gid=999,mode=0700,size=3g
+      - /tmp:rw,noexec,nosuid,nodev,uid=999,gid=999,mode=0700,size=32m
+    volumes:
+      - type: bind
+        source: ./check.sh
+        target: /check.sh
+        read_only: true
+        bind:
+          create_host_path: false
+    logging:
+      driver: none
+    deploy:
+      resources:
+        limits:
+          cpus: "2"
+          memory: 4G
