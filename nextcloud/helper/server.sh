@@ -80,6 +80,10 @@ check_job() {
     *) (( $(date +%s) - since < 2100 )) || return 1
        if flock -n /state/lock true; then return 1; fi ;;
   esac
+  if [[ $run =~ ^acceptance-[0-9]+$ && $phase != prepared ]]; then
+    (( $(date +%s) - since < 240 ))
+    return
+  fi
   ops=$(operations backrest) || return 1
   if [[ $phase == prepared ]] && confirmed_stop "$run" <<<"$ops"; then
     bash /opt/helper/backup.sh recover "$run" >/dev/null 2>&1

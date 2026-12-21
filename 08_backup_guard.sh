@@ -65,7 +65,16 @@ protected_up() {
     export NC_GATE_REVISION=${revision%% *}
   fi
   local compose=(docker compose -f "$dir/compose.yaml" -f "$dir/compose.override.yaml")
-  if [[ $# == 0 ]]; then
+  local targets=()
+  if [[ ${stage_a:-false} == true ]]; then
+    if [[ ${dir%/} == */nextcloud ]]; then
+      targets=(--no-deps nextcloud nextcloud-cron nextcloud-backup-helper)
+      "${compose[@]}" pull nextcloud || return 1
+    else
+      targets=(--no-deps backrest)
+    fi
+    "${compose[@]}" build --pull || return 1
+  elif [[ $# == 0 ]]; then
     "${compose[@]}" pull --ignore-buildable || return 1
     "${compose[@]}" build --pull || return 1
   else
@@ -76,7 +85,11 @@ protected_up() {
     require_idle lock_engine /mnt/user/nextcloud/.backup-control/restic.lock
     require_idle guard_state /mnt/user/nextcloud/.backup-control
     require_idle backrest_idle
-    "${compose[@]}" up -d --pull never --no-build --remove-orphans --wait --wait-timeout 180 "$@"
+    if [[ ${stage_a:-false} == true ]]; then
+      "${compose[@]}" up -d --pull never --no-build --wait --wait-timeout 180 "${targets[@]}"
+    else
+      "${compose[@]}" up -d --pull never --no-build --remove-orphans --wait --wait-timeout 180 "$@"
+    fi
   )
 }
 

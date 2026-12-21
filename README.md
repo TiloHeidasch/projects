@@ -540,7 +540,7 @@ bash 10_start-all.sh
 
 ### `99_all.sh`
 
-Full pipeline — runs `00_sync.sh` → `02_sync-env.sh` → `10_start-all.sh` → `15_image_prune.sh`. A blocked or failed sync skips downstream steps. Otherwise continues on failure and shows a summary report at the end. Environment updates (exit 1) are reported as UPDATED.
+Full pipeline — runs `00_sync.sh` → `02_sync-env.sh` → `10_start-all.sh` → `15_image_prune.sh`. A failed step skips downstream changes and prints a summary. Applying environment changes returns 0; only the dry run returns 1 for pending updates.
 
 ```bash
 bash 99_all.sh
