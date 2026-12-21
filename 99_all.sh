@@ -16,14 +16,17 @@ run_step() {
 
 echo "=== Running 00_sync.sh ==="
 run_step "00_sync" "00_sync.sh"
+[[ ${results[00_sync]} == OK ]] || exit 1
 echo ""
 
 echo "=== Running 02_sync-env.sh ==="
 run_step "02_sync-env" "02_sync-env.sh"
+[[ ${results[02_sync]} == OK ]] || exit 1
 echo ""
 
 echo "=== Running 10_start-all.sh ==="
 run_step "10_start-all" "10_start-all.sh"
+[[ ${results[10_start-all]} == OK ]] || exit 1
 echo ""
 
 echo "=== Running 15_image-prune.sh ==="

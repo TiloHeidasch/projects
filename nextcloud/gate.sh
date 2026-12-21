@@ -2,7 +2,6 @@
 # Only the helper can modify /gate. All other participants open locks read-only.
 set -euo pipefail
 gate=/gate
-cd /var/www/html
 
 open_gate() {
   [[ -r $gate/writers && -x $gate && ! -e $gate/hold ]]
@@ -26,6 +25,16 @@ schedule() {
   # Bash defers the trap while a foreground job is running. An idle timer is
   # interruptible, so stopping the stack need not wait for the next time slot.
   trap 'exit 0' TERM INT WINCH
+  case ${1:-disabled} in
+    disabled)
+      echo 'Nextcloud cron disabled by Git policy; holding admission lease only.'
+      while :; do
+        sleep infinity 7<&- &
+        wait "$!"
+      done ;;
+    enabled) ;;
+    *) echo 'Invalid Nextcloud cron policy' >&2; exit 64 ;;
+  esac
   while :; do
     # Wait for the next five-minute boundary; never replay missed slots.
     sleep "$((300 - $(date +%s) % 300))" 7<&- &
@@ -71,12 +80,18 @@ web() {
   done
 }
 
+if [[ ${BASH_SOURCE[0]} != "$0" ]]; then return; fi
+cd /var/www/html
 case ${1:-} in
   web) web ;;
-  cron) schedule ;;
+  cron) schedule "${2:-disabled}" ;;
   job) run_job ;;
   occ) shift; enter || exit 75; exec php /var/www/html/occ "$@" ;;
   health-web) [[ -s $gate/hold ]] || curl -q -fsS --max-time 7 http://localhost/status.php >/dev/null ;;
-  health-cron) [[ -r $gate/cron ]] && ! flock -n "$gate/cron" true ;;
+  health-cron)
+    [[ -r $gate/cron ]]
+    rc=0
+    flock -n -E 75 "$gate/cron" true || rc=$?
+    [[ $rc == 75 ]] ;;
   *) exit 64 ;;
 esac

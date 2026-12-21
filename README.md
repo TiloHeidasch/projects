@@ -50,7 +50,14 @@ projects/
 
 ## Nextcloud-Backup: Übergabe für mini (Freischaltung gesperrt)
 
-**Stand 21.12.2026:** Kein Plan in Git. Nur der Unraid-Agent ändert nach gemeinsamer
+**Stufe A: Cron deaktiviert.** Der Dienst hält ausschließlich die Dienstsperre.
+`command: ["disabled"]` in `nextcloud/compose.yaml` bleibt auch nach Neustart oder
+Recreate wirksam. Kein Cron-Termin und kein Rückstandsabbau vor der ersten Sicherung.
+Erst nach einem vollständigen Snapshot, geprüftem Dump und erfolgreichem Restore
+in eine leere Test-DB in einem eigenen PR auf `command: ["enabled"]` umstellen.
+Während der Bereitschaft keine manuellen `job`- oder `cron.php`-Aufrufe.
+
+Kein Plan in Git. Nur der Unraid-Agent ändert nach gemeinsamer
 Freigabe den vorhandenen Plan `nextcloud` in Backrest. Keine zweite Konfigurationsdatei.
 Zeit 02:00 lokal, Aufbewahrung, andere Pläne und alle fünf Repo-Hooks erhalten.
 `writer_barrier_unverified` bedeutet fehlende Dienstsperre oder falsche Mounts.
@@ -87,7 +94,7 @@ Mover-/Restore-Arbeiten oder Stack-Neuerstellung während der Sicherung.
    kein Host- oder Container-Auslöser gefunden. Das Image enthält zwar eine Crontab,
    startet sie aber beim Apache-Start nicht. Vor Umstellung externe Automationen prüfen.
    Stichprobe: 15.501 Jobs, 15.500 ohne bisherigen Lauf, nicht zwingend alle fällig.
-   `nextcloud-cron` startet zum nächsten Fünfminutentermin, nice 15, höchstens zwei
+   Erst nach separater Aktivierung startet `nextcloud-cron` zum nächsten Fünfminutentermin, nice 15, höchstens zwei
    CPUs, keine parallele Ausführung und kein Nachholen verpasster Zeitfenster.
    Nextcloud wählt bis zu 14 min neue Jobs aus; einzelne Arbeiten können länger dauern.
    Ersten Termin beaufsichtigen, CPU, I/O, freien Speicher, Jobfehler und `lastcron`
@@ -97,7 +104,8 @@ Mover-/Restore-Arbeiten oder Stack-Neuerstellung während der Sicherung.
    Steuerordner einschließen. Unraid-Freiraum auf den tatsächlich infrage kommenden
    Datenträgern prüfen; `df` auf dem User-Share liefert nur einen Gesamtwert.
 3. Lokal mit Bash, jq, PostgreSQL 14 und Restic als Nicht-root:
-   `bash nextcloud/test-backup.sh`. Echte lokale Datenbank und Restore, simulierte
+   `bash nextcloud/test-backup.sh`. Unter Linux zusätzlich `bash nextcloud/test-stage-a.sh`
+   für Bereitschaft und konkurrierende Deployments. Echte lokale Datenbank und Restore, simulierte
    Nextcloud-Schreiber. `nextcloud/test-writers.sh` ist nur für eine vorbereitete
    Wegwerf-VM, nie für mini. Separat Image-Build und Integrationsprobe mit den
    tatsächlichen Compose-Mounts. Keine Produktionsprobe mit Ausfall vor dem Nachtfenster.
@@ -110,6 +118,18 @@ Mover-/Restore-Arbeiten oder Stack-Neuerstellung während der Sicherung.
    verlorenem Netz vor Plugin-Autostart den GitOps-Startpfad verwenden.
    Die festgeschriebenen Nextcloud-Digests zusammen aktualisieren. Backrest-Updates
    erfordern erneuten Hook-Test. Keine Konfigurationsausgabe mit aufgelöster Umgebung.
+
+### Schutz vor GitOps-Recreate
+
+`08_backup_guard.sh` prüft vor Sync und Stack-Start das Journal, die Sperrmarke,
+Alarm und alle Backrest-Operationen. Ein aktiver Prozess, Statusfehler oder ein in
+weniger als 30 Minuten anstehender Termin stoppt die Ausführung. Ein gemeinsames
+`flock` auf `state/lock` schließt neue Helper-Starts während des Deployments aus.
+Nach dem Image-Build wird unmittelbar vor `up` erneut geprüft. `99_all.sh` bricht
+bei Fehlern ab. Vor dem allerersten Sync ist noch die alte Skriptversion installiert:
+Status und Arbeitsbaum separat prüfen. Kein Plugin-Recreate oder paralleler manueller
+Start außerhalb dieses Verfahrens. Für fremde Pläne gibt es keine atomare
+Startsperre zwischen API-Prüfung und Containerwechsel; das Wartungsfenster freihalten.
 
 ### Nachweis und Grenzen des Labortests (21.12.2026)
 
