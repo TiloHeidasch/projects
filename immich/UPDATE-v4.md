@@ -1,6 +1,6 @@
 # Immich v3 → v4.0.1 auf Unraid
 
-Diese Schritte gelten für den Stack `immich`. PostgreSQL 14 bleibt für v4 unterstützt. Das festgelegte Image enthält VectorChord 0.4.3 (Minimum 0.4). Das optionale Upgrade auf PostgreSQL 19 separat planen.
+Diese Schritte gelten für den Stack `immich`. PostgreSQL 14 bleibt für v4 unterstützt. Das festgelegte Image enthält VectorChord 0.4.3 (Minimum 0.4). Das optionale [Upgrade auf PostgreSQL 19](POSTGRES-19.md) hat ein eigenes Wartungsfenster.
 
 ## Regelbetrieb nach der Migration
 
