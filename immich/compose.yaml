@@ -36,9 +36,11 @@ services:
   # IMMICH SERVER
   # ---------------------------------------------------------
   immich-server:
-    image: ghcr.io/immich-app/immich-server:${IMMICH_VERSION:-release}
+    image: ghcr.io/immich-app/immich-server:${IMMICH_VERSION:-v4.0.1}
+    restart: always
     volumes:
       - ${IMMICH_DATA}:/data
+      - ${IMMICH_SERVER_CACHE:-/mnt/user/appdata/immich/server-cache}:/cache
       - /etc/localtime:/etc/localtime:ro
     env_file:
       - .env
@@ -49,13 +51,12 @@ services:
         condition: service_healthy
       database:
         condition: service_healthy
-    restart: always
     healthcheck:
-      test: curl -f http://localhost:2283/api/server/ping || exit 1
+      # Inherit immich-healthcheck from the server image.
       interval: 30s
       timeout: 10s
       retries: 5
-      start_period: 30s
+      start_period: 60s
     deploy:
       resources:
         limits:
@@ -65,12 +66,12 @@ services:
   # IMMICH MACHINE LEARNING
   # ---------------------------------------------------------
   immich-machine-learning:
-    image: ghcr.io/immich-app/immich-machine-learning:${IMMICH_VERSION:-release}
+    image: ghcr.io/immich-app/immich-machine-learning:${IMMICH_VERSION:-v4.0.1}
+    restart: always
     volumes:
       - ${MODEL_CACHE}:/cache
     env_file:
       - .env
-    restart: always
     deploy:
       resources:
         limits:
