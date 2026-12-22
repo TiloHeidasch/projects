@@ -116,6 +116,6 @@ Es wurde deshalb kein neuer Sicherungs- oder Restorelauf behauptet.
 | Zugriff auf Dump | Akzeptiert | Der Immich-Server darf auf den Dump unter `/data/backups/backrest` zugreifen. |
 | Native Rotation | Bestanden | Die Cleanup-Methode von Immich 4.0.1 verarbeitet das Unterverzeichnis `backrest` nicht. |
 | Review: gemeinsame Start- und Deploy-Sperren | Teilweise geprüft | Backrest prüft auch den Immich-Hold und Alarm; ein fehlgeschlagener Immich-Start bricht die übrige Stack-Schleife nicht mehr ab. Guard- und Konfigurationsprüfungen bestanden; der Linux-`flock`-Paralleltest war auf dem lokalen Mac nicht ausführbar. |
-| Unterbrochener Pausenübergang | Blockiert | Für einen Abbruch in `acquiring`, `dumping` oder `releasing` fehlt ein geprüftes sicheres Recovery-Verfahren. Keine aktive Abnahme vor dessen Klärung. |
-| Betriebliche Übergabe | Blockiert | Zusätzlichen Backrest-Zwischenlauf, native Uhrzeit, Planquellen, gemeinsame Abnahme und Rückbau mit dem Unraid-Agenten abstimmen. |
+| Unterbrochener Pausenübergang | Risiko akzeptiert | Der Eigentümer akzeptiert das Restrisiko; die nicht vollständig getestete manuelle Wiederherstellung ist in `BACKUP-HANDOFF.md` beschrieben. |
+| Betriebliche Übergabe | Vorbereitet | Zwischenlauf laut Eigentümer in Snapshot `a24d355e` geprüft. Native Uhrzeit, Abnahme und später Planquellen mit dem Unraid-Agenten abstimmen. |
 | Merge / Deployment | Nicht freigegeben | Separater Review und ausdrückliche Produktionsfreigabe erforderlich. |
