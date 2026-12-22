@@ -43,21 +43,16 @@ no_clients() {
   [[ $(sql "SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid() AND (backend_type='client backend' OR backend_type IS NULL)") == 0 ]]
 }
 supported() {
-  # 21:00 UTC is the required independent native slot, set via Immich
-  # administration, not SQL. Reject assets outside the managed media tree.
+  # Reject assets outside the managed media tree.
   [[ $(sql "SELECT current_setting('server_version_num')::int/10000=14
     AND (SELECT extversion FROM pg_extension WHERE extname='vchord')='0.4.3'
     AND (SELECT extversion FROM pg_extension WHERE extname='vector')='0.8.1'
     AND NOT EXISTS (SELECT 1 FROM pg_extension WHERE extname='vectors')
     AND NOT EXISTS (SELECT 1 FROM asset WHERE \"isExternal\" OR \"originalPath\" !~ '^/data/(upload|library|profile|encoded-video)/')
-    AND NOT EXISTS (SELECT 1 FROM system_metadata WHERE key='maintenance-mode' AND value::jsonb->>'isMaintenanceMode'='true')
-    AND EXISTS (SELECT 1 FROM system_metadata WHERE key='system-config' AND
-      coalesce(value::jsonb#>>'{backup,database,enabled}','true')='true' AND
-      value::jsonb#>>'{backup,database,cronExpression}' IN ('0 21 * * *','0 0 21 * * *'))") == t ]]
+    AND NOT EXISTS (SELECT 1 FROM system_metadata WHERE key='maintenance-mode' AND value::jsonb->>'isMaintenanceMode'='true')") == t ]]
 }
 preflight() {
   [[ ! -e $gate/hold && ! -e $state/alarm && ! -L $dump && -w /dump && -w $state ]]
-  [[ $(date -u +%H) != 20 && $(date -u +%H) != 21 ]]
   local role size space
   for role in server ml; do
     [[ ! -e $gate/$role.request && ! -e /$role/drained && ! -e /$role/blocked && ! -e /$role/run ]]
