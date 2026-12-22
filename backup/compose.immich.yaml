@@ -1,0 +1,17 @@
+# Optional: include only after the Immich preflight has succeeded.
+services:
+  backrest:
+    networks:
+      - immich_backup_control
+    volumes:
+      - type: bind
+        source: /mnt/user/appdata/immich/backup-control/authorization
+        target: /run/secrets/immich-header
+        read_only: true
+        bind:
+          create_host_path: false
+
+networks:
+  immich_backup_control:
+    external: true
+    name: immich_backup_control

@@ -33,6 +33,9 @@ services:
         COPY --chown=0:0 --chmod=0555 nextcloud.sh operations.sh /opt/nc-hooks/
         COPY --chown=0:0 --chmod=0555 restic-guard.sh /usr/local/bin/restic-guard
         RUN id && test -x /opt && test -x /opt/nc-hooks && test -x /opt/nc-hooks/nextcloud.sh && test -x /opt/nc-hooks/operations.sh && bash -n /opt/nc-hooks/nextcloud.sh && bash -n /opt/nc-hooks/operations.sh && bash -n /usr/local/bin/restic-guard && /usr/local/bin/restic-guard version
+        RUN mkdir -p /opt/immich && chmod 0755 /opt/immich
+        COPY --chown=0:0 --chmod=0555 immich.sh immich-operations.sh /opt/immich/
+        RUN test -x /opt/immich/immich.sh && test -x /opt/immich/immich-operations.sh && bash -n /opt/immich/immich.sh && bash -n /opt/immich/immich-operations.sh
     volumes:
       - ${BACKREST_CONFIG_PATH}:/config
       - ${BACKREST_CACHE_PATH}:/cache
