@@ -10,18 +10,14 @@ ausrollen, bevor die offenen Punkte geprüft und die Freigabe erteilt wurden.
   prüfen. Vorhandene Dumps und Snapshots bleiben erhalten. Dieser Zwischenstand
   allein garantiert noch keinen konsistenten Wiederherstellungspunkt.
 - Der Eigentümer bestätigt: Alle Medien werden ausschließlich über Immich
-  verwaltet, externe Bibliotheken und SMB-Zugriff werden nicht benötigt.
-  Eine frühere Bestandsaufnahme zeigte einen öffentlichen SMB-Export; die
-  spätere lesende Prüfung zeigte SMB und NFS in der Share-Konfiguration als
-  deaktiviert und keinen passenden geladenen Export. Vor der Aktivierung
-  müssen Konfiguration und effektive Exporte erneut geprüft werden.
-  Eine lesende Datenbankzählung ergab zuletzt null externe Assets, aber einen
-  aktiven Bibliothekseintrag. Dieser Eintrag muss vor Aktivierung über die
-  Immich-Oberfläche geklärt und gegebenenfalls entfernt werden; keine SQL-Änderung.
-- Die separate private Freigabe `/mnt/user/immich-db-backup` ist vorgesehen. SMB- und
-  NFS-Exporte und alle konkurrierenden Schreibzugriffe müssen ausgeschlossen
-  werden. Die Erkennung von Aliasen und Mounts ist noch nicht ausreichend
-  nachgewiesen.
+  verwaltet; externe Bibliotheken werden nicht genutzt. Der vorhandene
+  Bibliothekseintrag allein blockiert die Sicherung nicht. Assets außerhalb
+  des verwalteten Medienbaums werden weiterhin abgewiesen.
+- Es wird keine zusätzliche Unraid-Freigabe benötigt. Der Dump liegt unter
+  `/mnt/user/immich-photo/backups/backrest/immich.sql.gz`; Immich darf auf
+  dieses Verzeichnis zugreifen. Steuerdateien und das separate Secret liegen
+  außerhalb des Medienbaums unter `/mnt/user/appdata/immich/backup-control`.
+  Die SMB-/NFS-Konfiguration des NAS ist nicht Bestandteil dieses Auftrags.
 - Native Immich-Dumps bleiben erhalten. Der Entwurf verlangt über die Immich-UI
   einen separaten nativen Zeitplan um 21:00 UTC; während 20 und 21 Uhr UTC wird
   keine Pause begonnen. Die lokale Uhrzeit variiert mit der Sommerzeit.
@@ -36,9 +32,11 @@ Nur nach Infrastrukturabnahme und gemeinsamer Freigabe:
 - END-Hook: `bash /opt/immich/immich.sh finish`
 - Status im Backrest-Container: `bash /opt/immich/immich.sh status`
 - Frischer Dump aus dem Snapshot:
-  `/backup/immich-db-backup/dump/immich.sql.gz`.
+  `/backup/immich-photo/backups/backrest/immich.sql.gz`.
 - Originale unter `/backup/immich-photo/library`, `upload`, `profile` und
   `encoded-video` sowie die erforderlichen `.immich`-Markierungen einbeziehen.
+  Den Dump unter `/backup/immich-photo/backups/backrest/immich.sql.gz` im
+  selben Plan und Snapshot ausdrücklich einschließen.
   `encoded-video` nicht pauschal ausschließen: Dort liegen auch Originale.
   PGDATA, Modellcache und temporäre Dump-Dateien präzise ausschließen.
 - Repository-Hooks und Aufbewahrung bleiben unverändert. Die genauen Quellen
@@ -55,11 +53,12 @@ synthetischen Tests für einen aktiven nativen Dump, einen fehlgeschlagenen
 Dump-Prozess und einen abgebrochenen START. Ein späteres Docker-Labor ergänzte
 echte Images, Laufzeitrechte, Backrest und SFTP sowie einen vollständigen
 Restore-Prüfjob mit einem synthetischen Asset.
+Diese vollständigen Sicherungs- und Restoreläufe nutzten frühere Dump-Pfade;
+für den aktuellen Pfad ist ein entsprechender Lauf noch nicht nachgewiesen.
 
 Offen sind insbesondere Deploy-Rennen bei gleichzeitig aktiven Schreibpausen,
-Recovery bei weiteren Abschlusszuständen, ein repräsentativerer Restore mit
-Alben und Medienklassen sowie die gesondert dokumentierten Grenzen der
-Host-Mount- und Exportprüfung.
+Recovery bei weiteren Abschlusszuständen und ein repräsentativerer Restore mit
+Alben und Medienklassen.
 Die optionale Datei `backup/compose.immich.yaml` bindet das Immich-Steuernetz
 und -Secret nur bei erfolgreicher Immich-Vorprüfung ein;
 `immich/compose.backup.yaml` ergänzt die gesteuerten Writer und den Helper.

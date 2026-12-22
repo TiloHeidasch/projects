@@ -20,7 +20,7 @@ awk 'NR>1 && $1!="lo" {exit 1}' /proc/net/route
 if [[ -r /proc/net/ipv6_route ]]; then awk '$NF!="lo"{exit 1}' /proc/net/ipv6_route; fi
 [[ $(pg_restore --version) == *' 14.'* ]]
 cd "$PGHOST"
-dump=/evidence/immich-db-backup/dump/immich.sql.gz
+dump=/evidence/immich-photo/backups/backrest/immich.sql.gz
 [[ -f $dump && ! -L $dump && -s $dump && $(realpath "$dump") == "$dump" ]]
 stage=cluster
 initdb -D test --auth-local=trust --auth-host=reject -U postgres --no-locale --encoding=UTF8 >/dev/null

@@ -43,13 +43,12 @@ no_clients() {
   [[ $(sql "SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid() AND (backend_type='client backend' OR backend_type IS NULL)") == 0 ]]
 }
 supported() {
-  # Do not silently backup an unmapped external library. 21:00 UTC is the
-  # required independent native slot, set via Immich administration, not SQL.
+  # 21:00 UTC is the required independent native slot, set via Immich
+  # administration, not SQL. Reject assets outside the managed media tree.
   [[ $(sql "SELECT current_setting('server_version_num')::int/10000=14
     AND (SELECT extversion FROM pg_extension WHERE extname='vchord')='0.4.3'
     AND (SELECT extversion FROM pg_extension WHERE extname='vector')='0.8.1'
     AND NOT EXISTS (SELECT 1 FROM pg_extension WHERE extname='vectors')
-    AND NOT EXISTS (SELECT 1 FROM library WHERE \"deletedAt\" IS NULL)
     AND NOT EXISTS (SELECT 1 FROM asset WHERE \"isExternal\" OR \"originalPath\" !~ '^/data/(upload|library|profile|encoded-video)/')
     AND NOT EXISTS (SELECT 1 FROM system_metadata WHERE key='maintenance-mode' AND value::jsonb->>'isMaintenanceMode'='true')
     AND EXISTS (SELECT 1 FROM system_metadata WHERE key='system-config' AND
@@ -58,7 +57,6 @@ supported() {
 }
 preflight() {
   [[ ! -e $gate/hold && ! -e $state/alarm && ! -L $dump && -w /dump && -w $state ]]
-  storage_ok
   [[ $(date -u +%H) != 20 && $(date -u +%H) != 21 ]]
   local role size space
   for role in server ml; do
@@ -73,11 +71,6 @@ preflight() {
   [[ $size =~ ^[0-9]+$ && $space =~ ^[0-9]+$ ]]
   ((size>0 && space*1024 > 2*size + 1073741824))
 }
-storage_ok() {
-  [[ -f $state/storage-ok && ! -L $state/storage-ok && $(stat -c %u "$state/storage-ok") == 0 ]] &&
-    (( $(date +%s) - $(stat -c %Y "$state/storage-ok") < 125 ))
-}
-
 drain() {
   local role=$1 fd=$2
   publish "$gate/$role.request" "$id"
@@ -132,7 +125,6 @@ fresh_dump() {
   gzip -dc "$part" | awk '/^-- PostgreSQL database dump$/{h=1} /^-- PostgreSQL database dump complete$/{f=1} /^COPY public.asset /{a=1} /^COPY public.album /{b=1} END{exit !(h && f && a && b)}'
   digest=$(sha256sum "$part" | cut -d' ' -f1)
   assert_pause
-  storage_ok
   no_clients
   pending
   sync "$part"

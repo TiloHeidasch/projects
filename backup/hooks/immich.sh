@@ -19,7 +19,7 @@ fi
 jq -se --arg id "$id" --arg expected "$expected" 'length==1 and (.[0] |
   .runId==$id and .state==$expected and .error==null and .paused==($expected=="prepared"))' <<<"$body" >/dev/null
 if [[ $event == START ]]; then
-  dump=/backup/immich-db-backup/dump/immich.sql.gz
+  dump=/backup/immich-photo/backups/backrest/immich.sql.gz
   [[ -f $dump && ! -L $dump && -s $dump && -r $dump ]]
   [[ $(sha256sum "$dump" | cut -d' ' -f1) == "$(jq -er '.digest' <<<"$body")" ]]
 fi

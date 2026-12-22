@@ -2,15 +2,16 @@
 set -euo pipefail
 umask 077
 cd "$(dirname "$0")"
-bash storage.sh || { echo 'Immich: check exports, private immich-db-backup share and writers' >&2; exit 1; }
 docker compose -f compose.yaml -f compose.override.yaml -f compose.backup.yaml config --format json | jq -e '
   .services["immich-server"] as $server |
   $server.environment.IMMICH_VERSION=="v4.0.1" and
   any($server.volumes[]; .target=="/data" and .source=="/mnt/user/immich-photo") and
   (.services["immich-backup-helper"].user=="999:999")' >/dev/null
-base=/mnt/user/immich-db-backup
-root=$base/.control
-for dir in "$root" "$root"/{gate,state,server,ml} "$base/dump"; do
+data=/mnt/user/immich-photo
+root=/mnt/user/appdata/immich/backup-control
+dump=$data/backups/backrest
+[[ -d $data && ! -L $data && -d $data/backups && ! -L $data/backups ]]
+for dir in "$root" "$root"/{gate,state,server,ml} "$dump"; do
   if [[ ! -e $dir ]]; then install -d -m 0700 -o 999 -g 999 "$dir"; fi
   [[ -d $dir && ! -L $dir && $(stat -c %u:%g:%a "$dir") == 999:999:700 ]]
 done
@@ -41,4 +42,3 @@ watch=/boot/config/plugins/dynamix/immich-backup-watch.cron
 entry='* * * * * /bin/bash /boot/config/plugins/compose.manager/projects/immich/watch.sh'
 if [[ ! -e $watch ]]; then printf '%s\n' "$entry" >"$watch"; /usr/local/sbin/update_cron; fi
 [[ $(<"$watch") == "$entry" ]]
-touch "$root/state/storage-ok"

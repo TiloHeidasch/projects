@@ -105,15 +105,10 @@ protected_build() {
          (if $immich_enabled then .["immich-backup-helper"].user=="999:999" and
            .["immich-server"].image=="local/immich-writer:v4.0.1" and
            .["immich-machine-learning"].image=="local/immich-ml-writer:v4.0.1" and
-           ([.["immich-server"].volumes[] | .target] | sort)==(["/data","/cache","/etc/localtime","/gate","/ack"] | sort) and
-           all(.["immich-server"].volumes[];
-             .type=="bind" and
-             (if .target=="/data" then .source=="/mnt/user/immich-photo"
-              elif .target=="/cache" then .source=="/mnt/user/appdata/immich/server-cache"
-              elif .target=="/etc/localtime" then .source=="/etc/localtime" and .read_only==true
-              elif .target=="/gate" then .source=="/mnt/user/immich-db-backup/.control/gate" and .read_only==true
-              elif .target=="/ack" then .source=="/mnt/user/immich-db-backup/.control/server"
-              else false end))
+           any(.["immich-server"].volumes[]; .target=="/gate" and
+             .source=="/mnt/user/appdata/immich/backup-control/gate" and .read_only==true) and
+           any(.["immich-server"].volumes[]; .target=="/ack" and
+             .source=="/mnt/user/appdata/immich/backup-control/server")
           else (has("immich-backup-helper")|not) end)
        else has("backrest") end)' >/dev/null
   ) || return 1
@@ -159,9 +154,9 @@ protected_up() {
     require_idle lock_engine /mnt/user/nextcloud/.backup-control/restic.lock
     require_idle guard_state /mnt/user/nextcloud/.backup-control
     if [[ ${dir%/} == */immich ]]; then
-      require_idle guard_immich /mnt/user/immich-db-backup/.control
-    elif [[ ${dir%/} == */backup && -f /mnt/user/immich-db-backup/.control/state/lock ]]; then
-      require_idle guard_immich_lock /mnt/user/immich-db-backup/.control
+      require_idle guard_immich /mnt/user/appdata/immich/backup-control
+    elif [[ ${dir%/} == */backup && -f /mnt/user/appdata/immich/backup-control/state/lock ]]; then
+      require_idle guard_immich_lock /mnt/user/appdata/immich/backup-control
     fi
     require_idle backrest_idle
     if [[ ${stage_a:-false} == true ]]; then

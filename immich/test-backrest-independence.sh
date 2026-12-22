@@ -11,7 +11,7 @@ config=(docker-compose --env-file backup/.env.example -f backup/compose.yaml -f 
 "${config[@]}" -f backup/compose.immich.yaml config --no-env-resolution --format json |
   jq -e '.services.backrest | (.networks | has("backup_control") and has("immich_backup_control")) and
     any(.volumes[]; .target=="/run/secrets/immich-header" and .read_only and
-      .source=="/mnt/user/immich-db-backup/.control/authorization")' >/dev/null
+      .source=="/mnt/user/appdata/immich/backup-control/authorization")' >/dev/null
 app=(docker-compose --env-file immich/.env.example -f immich/compose.yaml -f immich/compose.override.yaml)
 "${app[@]}" config --no-env-resolution --format json |
   jq -e '(.services|has("immich-backup-helper")|not) and
@@ -20,10 +20,10 @@ app=(docker-compose --env-file immich/.env.example -f immich/compose.yaml -f imm
 "${app[@]}" -f immich/compose.backup.yaml config --no-env-resolution --format json |
   jq -e '.services as $s | $s["immich-backup-helper"].user=="999:999" and
     any($s["immich-server"].volumes[]; .target=="/gate" and
-      .source=="/mnt/user/immich-db-backup/.control/gate") and
+      .source=="/mnt/user/appdata/immich/backup-control/gate") and
     any($s["immich-backup-helper"].volumes[]; .target=="/dump" and
-      .source=="/mnt/user/immich-db-backup/dump")' >/dev/null
-grep -Fq 'dump=/backup/immich-db-backup/dump/immich.sql.gz' backup/hooks/immich.sh
+      .source=="/mnt/user/immich-photo/backups/backrest")' >/dev/null
+grep -Fq 'dump=/backup/immich-photo/backups/backrest/immich.sql.gz' backup/hooks/immich.sh
 
 # shellcheck source=08_backup_guard.sh
 source "$repo/08_backup_guard.sh"
@@ -38,11 +38,11 @@ docker() {
           {"type":"bind","source":"/mnt/user/immich-photo","target":"/data"},
           {"type":"bind","source":"/mnt/user/appdata/immich/server-cache","target":"/cache"},
           {"type":"bind","source":"/etc/localtime","target":"/etc/localtime","read_only":true},
-          {"type":"bind","source":"/mnt/user/immich-db-backup/.control/gate","target":"/gate","read_only":true},
-          {"type":"bind","source":"/mnt/user/immich-db-backup/.control/server","target":"/ack"}]},
+          {"type":"bind","source":"/mnt/user/appdata/immich/backup-control/gate","target":"/gate","read_only":true},
+          {"type":"bind","source":"/mnt/user/appdata/immich/backup-control/server","target":"/ack"}]},
           "immich-machine-learning":{"image":"local/immich-ml-writer:v4.0.1"},"immich-backup-helper":{"user":"999:999"}}}'
         if [[ ${extra_dump_mount:-false} == true ]]; then
-          jq '.services["immich-server"].volumes += [{"type":"bind","source":"/mnt/user/immich-db-backup","target":"/other"}]' <<<"$fixture"
+          jq '.services["immich-server"].volumes += [{"type":"bind","source":"/mnt/user/immich-photo/backups/backrest","target":"/other"}]' <<<"$fixture"
         else
           printf '%s\n' "$fixture"
         fi
@@ -76,8 +76,8 @@ immich_ready=true
 protected_build "$repo/immich" --force-recreate
 grep -q 'compose.backup.yaml' "$test_dir/calls"
 extra_dump_mount=true
-if protected_build "$repo/immich" --force-recreate; then
-  echo 'Server mount exposing the backup share was accepted' >&2
+if ! protected_build "$repo/immich" --force-recreate; then
+  echo 'Allowed server access to the backup directory was rejected' >&2
   exit 1
 fi
 extra_dump_mount=false
