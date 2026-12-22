@@ -3,6 +3,11 @@
 set -euo pipefail
 # shellcheck source=immich/storage-path.sh
 source "$(dirname "$0")/storage-path.sh"
+# shellcheck source=immich/mount-aliases.sh
+source "$(dirname "$0")/mount-aliases.sh"
+command -v findmnt >/dev/null || exit 1
+mount_table=$(findmnt -rn -o TARGET,SOURCE,FSTYPE) || exit 1
+check_mount_aliases <<<"$mount_table"
 for share in immich-photo immich-backup; do
   [[ -d /mnt/user/$share && ! -L /mnt/user/$share ]]
   for opt in shareExport shareExportNFS; do
@@ -19,24 +24,26 @@ while IFS= read -r path; do
 done <<<"$paths"$'\n'"$exports"
 mapfile -t containers < <(docker ps -aq)
 (( ${#containers[@]} > 0 ))
+docker inspect "${containers[@]}" | jq -e '
+  all(.[];
+    if .Name=="/immich-immich-server-1" or (.Config.Labels["com.docker.compose.service"] // "")=="immich-server" then
+      .Name=="/immich-immich-server-1" and
+      .HostConfig.Privileged==false and
+      ((.HostConfig.CapAdd // []) | length)==0 and
+      ((.HostConfig.Devices // []) | length)==0 and
+      .HostConfig.PidMode!="host" and .HostConfig.NetworkMode!="host"
+    else true end)' >/dev/null
 mounts=$(docker inspect "${containers[@]}" | jq -r '
-  .[] | .Name as $name | .Mounts[]? | select(.RW) |
-  [$name,.Source,.Destination] | @tsv') || exit 1
-while IFS=$'\t' read -r name source target; do
+  .[] | .Name as $name | .Mounts[]? |
+  [$name,.Source,.Destination,.RW] | @tsv') || exit 1
+while IFS=$'\t' read -r name source target writable; do
   [[ -n $name ]] || continue
-  [[ $source == /* && $target == /* ]] || exit 1
+  [[ $source == /* && $target == /* && ( $writable == true || $writable == false ) ]] || exit 1
+  if [[ $name == /immich-immich-server-1 ]]; then
+    allowed_server_mount "$source" "$target" "$writable" || exit 1
+  fi
   resolved=$(realpath -e -- "$source") || exit 1
   if grep -Eq "$watched_path" <<<"$source"$'\n'"$resolved"; then
-    case "$name:$source:$target" in
-      /immich-immich-server-1:/mnt/user/immich-photo:/data|\
-      /immich-immich-server-1:/mnt/user/immich-backup/.control/server:/ack|\
-      /immich-immich-machine-learning-1:/mnt/user/immich-photo/machine-learning:/cache|\
-      /immich-immich-machine-learning-1:/mnt/user/immich-backup/.control/ml:/ack|\
-      /immich-database-1:/mnt/user/immich-photo/database/postgres:/var/lib/postgresql/data|\
-      /immich-immich-backup-helper-1:/mnt/user/immich-backup/.control/gate:/gate|\
-      /immich-immich-backup-helper-1:/mnt/user/immich-backup/.control/state:/state|\
-      /immich-immich-backup-helper-1:/mnt/user/immich-backup/dump:/dump) ;;
-      *) exit 1 ;;
-    esac
+    allowed_watched_mount "$name" "$source" "$target" "$writable" || exit 1
   fi
 done <<<"$mounts"

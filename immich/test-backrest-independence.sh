@@ -29,7 +29,18 @@ docker() {
   if [[ " $* " == *' config '* ]]; then
     if [[ " $* " == *'/immich/compose.yaml'* ]]; then
       if [[ " $* " == *'compose.backup.yaml'* ]]; then
-        printf '%s\n' '{"services":{"immich-server":{},"immich-machine-learning":{},"immich-backup-helper":{"user":"999:999"}}}'
+        fixture='{"services":{"immich-server":{"image":"local/immich-writer:v4.0.1","volumes":[
+          {"type":"bind","source":"/mnt/user/immich-photo","target":"/data"},
+          {"type":"bind","source":"/mnt/user/appdata/immich/server-cache","target":"/cache"},
+          {"type":"bind","source":"/etc/localtime","target":"/etc/localtime","read_only":true},
+          {"type":"bind","source":"/mnt/user/immich-backup/.control/gate","target":"/gate","read_only":true},
+          {"type":"bind","source":"/mnt/user/immich-backup/.control/server","target":"/ack"}]},
+          "immich-machine-learning":{"image":"local/immich-ml-writer:v4.0.1"},"immich-backup-helper":{"user":"999:999"}}}'
+        if [[ ${extra_dump_mount:-false} == true ]]; then
+          jq '.services["immich-server"].volumes += [{"type":"bind","source":"/mnt/user/immich-backup","target":"/other"}]' <<<"$fixture"
+        else
+          printf '%s\n' "$fixture"
+        fi
       else
         printf '%s\n' '{"services":{"immich-server":{},"immich-machine-learning":{}}}'
       fi
@@ -59,6 +70,12 @@ fi
 immich_ready=true
 protected_build "$repo/immich" --force-recreate
 grep -q 'compose.backup.yaml' "$test_dir/calls"
+extra_dump_mount=true
+if protected_build "$repo/immich" --force-recreate; then
+  echo 'Server mount exposing the backup share was accepted' >&2
+  exit 1
+fi
+extra_dump_mount=false
 immich_ready=false
 lock_engine() { return 0; }
 guard_state() { return 0; }

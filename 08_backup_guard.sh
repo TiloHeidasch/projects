@@ -102,7 +102,18 @@ protected_build() {
       (if has("nextcloud") then .nextcloud.image==.["nextcloud-cron"].image and
         .["nextcloud-cron"].user=="33:33" and .["nextcloud-backup-helper"].user=="33:33"
        elif has("immich-server") then has("immich-machine-learning") and
-         (if $immich_enabled then .["immich-backup-helper"].user=="999:999"
+         (if $immich_enabled then .["immich-backup-helper"].user=="999:999" and
+           .["immich-server"].image=="local/immich-writer:v4.0.1" and
+           .["immich-machine-learning"].image=="local/immich-ml-writer:v4.0.1" and
+           ([.["immich-server"].volumes[] | .target] | sort)==(["/data","/cache","/etc/localtime","/gate","/ack"] | sort) and
+           all(.["immich-server"].volumes[];
+             .type=="bind" and
+             (if .target=="/data" then .source=="/mnt/user/immich-photo"
+              elif .target=="/cache" then .source=="/mnt/user/appdata/immich/server-cache"
+              elif .target=="/etc/localtime" then .source=="/etc/localtime" and .read_only==true
+              elif .target=="/gate" then .source=="/mnt/user/immich-backup/.control/gate" and .read_only==true
+              elif .target=="/ack" then .source=="/mnt/user/immich-backup/.control/server"
+              else false end))
           else (has("immich-backup-helper")|not) end)
        else has("backrest") end)' >/dev/null
   ) || return 1

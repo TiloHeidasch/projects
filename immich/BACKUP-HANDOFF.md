@@ -47,22 +47,22 @@ zeigte den Abschluss eines langsamen Uploads, das Warten auf einen aktiven
 Queue-Eintrag, Pause und Wiederaufnahme sowie einen Restore des erzeugten Dumps
 mit VectorChord und pgvector. Ein erneuter VM-Lauf bestand außerdem die
 synthetischen Tests für einen aktiven nativen Dump, einen fehlgeschlagenen
-Dump-Prozess und einen abgebrochenen START. Die Tests liefen nicht unter den
-vorgesehenen Container-UIDs und ersetzen keine Prüfung der Compose-Images und
-des vollständigen Restore-Prüfjobs.
+Dump-Prozess und einen abgebrochenen START. Ein späteres Docker-Labor ergänzte
+echte Images, Laufzeitrechte, Backrest und SFTP sowie einen vollständigen
+Restore-Prüfjob mit einem synthetischen Asset.
 
-Noch erforderlich sind insbesondere ein echter SFTP-Fehler, fehlendes END,
-Neustarts, verspätetes Finish, parallele Nextcloud- und
-Immich-Anforderungen, Rechteprüfung der Laufzeit-UIDs, genaue Export- und
-Mount-Erkennung sowie ein vollständiger Snapshot-Restore mit Dateiprüfsummen.
+Offen sind insbesondere Deploy-Rennen bei gleichzeitig aktiven Schreibpausen,
+Recovery bei weiteren Abschlusszuständen, ein repräsentativerer Restore mit
+Alben und Medienklassen sowie die gesondert dokumentierten Grenzen der
+Host-Mount- und Exportprüfung.
 Die optionale Datei `backup/compose.immich.yaml` bindet das Immich-Steuernetz
 und -Secret nur bei erfolgreicher Immich-Vorprüfung ein;
 `immich/compose.backup.yaml` ergänzt die gesteuerten Writer und den Helper.
-Ohne die Zusätze bleiben die Basiskonfigurationen eigenständig. Die Auswahl
-und der Fallback sind anhand synthetischer Tests geprüft; der tatsächliche
-Start unter Docker und das Zusammenspiel mit Nextcloud sind noch nicht
-vollständig nachgewiesen. Eine bestehende oder ungeklärte Schreibpause darf
-auch beim Fallback nicht übergangen werden.
+Ohne die Zusätze bleiben die Basiskonfigurationen eigenständig. Basisstarts
+und ein Nextcloud-Backrest-Lauf bei gestopptem Immich-Helper wurden in einem
+isolierten Docker-Labor geprüft; Details und verbleibende Grenzen stehen in
+`immich/TESTS.md`. Eine bestehende oder ungeklärte Schreibpause darf auch beim
+Fallback nicht übergangen werden.
 Die notwendige Ausfallzeit ist erst nach vollständiger Messung bezifferbar.
 
 ## Alarm und Rückbau
