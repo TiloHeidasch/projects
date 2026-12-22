@@ -11,6 +11,7 @@ Docker Compose stacks for Unraid (Compose Manager Plugin). **YAML + bash only.**
 - **Unraid storage** – use share paths under `/mnt/user/` and let Unraid manage placement. Never pin data, backups or migration work to an individual array disk. If a share is incompatible, stop and report the storage prerequisite.
 - **Deployment changes** – commit only the requested changes, push to `main` and verify the remote commit before deployment. Keep unrelated branch work separate. Report a blocked push explicitly.
 - **One-command deployment** – verify `bash 99_all.sh` can reproduce the change from `origin/main` with an existing `.env`. Test with placeholders. `helper_sync_env.sh` takes `immich/IMMICH_VERSION` from `.env.example`; preserve host-specific values and secrets.
+- **Server-side `*/autostart` diffs are expected** – Unraid rewrites them with CRLF. Before `00_sync.sh`/`99_all.sh` on mini, tracked changes limited to `*/autostart` files are discarded without asking. Ask only for any other tracked change
 - **Secrets never committed** – `.env` is gitignored; edit `.env.example` only
 - **`compose.override.yaml` is plugin-managed** – do not edit manually unless adding/removing a service
 - **Autostart** – every Compose stack must have an `autostart` file containing `true`, including new stacks
