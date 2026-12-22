@@ -1,0 +1,81 @@
+#!/bin/bash
+# Configuration and command-selection tests only; does not start containers.
+set -euo pipefail
+repo=$(cd "$(dirname "$0")/.." && pwd)
+cd "$repo"
+config=(docker-compose --env-file backup/.env.example -f backup/compose.yaml -f backup/compose.override.yaml)
+"${config[@]}" config --no-env-resolution --format json |
+  jq -e '.services.backrest | (.networks | has("backup_control") and
+    (has("immich_backup_control")|not)) and
+    all(.volumes[]; .target!="/run/secrets/immich-header")' >/dev/null
+"${config[@]}" -f backup/compose.immich.yaml config --no-env-resolution --format json |
+  jq -e '.services.backrest | (.networks | has("backup_control") and has("immich_backup_control")) and
+    any(.volumes[]; .target=="/run/secrets/immich-header" and .read_only)' >/dev/null
+app=(docker-compose --env-file immich/.env.example -f immich/compose.yaml -f immich/compose.override.yaml)
+"${app[@]}" config --no-env-resolution --format json |
+  jq -e '(.services|has("immich-backup-helper")|not) and
+    (.networks|has("immich_backup_control")|not) and
+    all(.services["immich-server"].volumes[]; .target!="/gate" and .target!="/ack")' >/dev/null
+"${app[@]}" -f immich/compose.backup.yaml config --no-env-resolution --format json |
+  jq -e '.services as $s | $s["immich-backup-helper"].user=="999:999" and
+    any($s["immich-server"].volumes[]; .target=="/gate")' >/dev/null
+
+# shellcheck source=08_backup_guard.sh
+source "$repo/08_backup_guard.sh"
+test_dir=$(mktemp -d "${TMPDIR:-/tmp}/backrest-independence.XXXXXXXX")
+trap 'rm -rf "$test_dir"' EXIT
+docker() {
+  printf '%s\n' "$*" >>"$test_dir/calls"
+  if [[ " $* " == *' config '* ]]; then
+    if [[ " $* " == *'/immich/compose.yaml'* ]]; then
+      if [[ " $* " == *'compose.backup.yaml'* ]]; then
+        printf '%s\n' '{"services":{"immich-server":{},"immich-machine-learning":{},"immich-backup-helper":{"user":"999:999"}}}'
+      else
+        printf '%s\n' '{"services":{"immich-server":{},"immich-machine-learning":{}}}'
+      fi
+    else
+      printf '%s\n' '{"services":{"backrest":{"volumes":[{"target":"/backup"}]}}}'
+    fi
+  fi
+}
+immich_ready=false
+protected_build "$repo/backup" --force-recreate
+if grep -q 'compose.immich.yaml' "$test_dir/calls"; then
+  echo 'Missing Immich prerequisites still selected the Immich overlay' >&2
+  exit 1
+fi
+: >"$test_dir/calls"
+immich_ready=true
+protected_build "$repo/backup" --force-recreate
+grep -q 'compose.immich.yaml' "$test_dir/calls"
+: >"$test_dir/calls"
+immich_ready=false
+protected_build "$repo/immich" --force-recreate
+if grep -q 'compose.backup.yaml' "$test_dir/calls"; then
+  echo 'Missing backup prerequisites still selected the Immich overlay' >&2
+  exit 1
+fi
+: >"$test_dir/calls"
+immich_ready=true
+protected_build "$repo/immich" --force-recreate
+grep -q 'compose.backup.yaml' "$test_dir/calls"
+immich_ready=false
+lock_engine() { return 0; }
+guard_state() { return 0; }
+guard_immich() { echo 'Unexpected Immich state dependency' >&2; return 1; }
+backrest_idle() { return 0; }
+# shellcheck disable=SC2218
+protected_up "$repo/backup" --force-recreate
+grep -q ' up ' "$test_dir/calls"
+protected_up() {
+  printf '%s\n' "$immich_ready" >>"$test_dir/fallback"
+  [[ $immich_ready == false ]]
+}
+immich_ready=true failed=0
+protected_up_with_fallback "$repo/backup" --force-recreate
+[[ $immich_ready == false && $failed == 1 && $(cat "$test_dir/fallback") == $'true\nfalse' ]]
+: >"$test_dir/fallback"
+immich_ready=true failed=0
+protected_up_with_fallback "$repo/immich" --force-recreate
+[[ $immich_ready == false && $failed == 1 && $(cat "$test_dir/fallback") == $'true\nfalse' ]]
+echo 'PASS: Backrest and Immich base configurations do not require backup integration'

@@ -4,7 +4,10 @@ cd "$SCRIPT_DIR" || exit 2
 source ./08_backup_guard.sh || exit 1
 require_idle guard_deploy
 bash "$SCRIPT_DIR/09_backup_control.sh" || exit 1
+immich_ready=true
+timeout 30 bash "$SCRIPT_DIR/immich/preflight.sh" || immich_ready=false
 failed=0
+if ! $immich_ready; then failed=1; fi
 
 for dir in "$SCRIPT_DIR"/*/; do
   project=$(basename "$dir")
@@ -15,9 +18,9 @@ for dir in "$SCRIPT_DIR"/*/; do
   fi
 
   echo "▶ Recreating $project..."
-  if [[ $project == backup || $project == nextcloud ]]; then
+  if [[ $project == backup || $project == nextcloud || $project == immich ]]; then
     require_idle backrest_idle
-    protected_up "$dir" --force-recreate || exit 1
+    protected_up_with_fallback "$dir" --force-recreate || exit 1
     echo "✓ $project recreated"
   elif docker compose -f "$dir/compose.yaml" -f "$dir/compose.override.yaml" up -d --force-recreate --remove-orphans; then
     echo "✓ $project recreated"

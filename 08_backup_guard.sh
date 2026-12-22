@@ -33,6 +33,15 @@ guard_state() {
   fi
 }
 
+guard_immich_state() {
+  local base=$1
+  [[ ! -e $base/gate/hold && ! -e $base/state/alarm ]] || return 1
+  if [[ -e $base/state/run ]]; then
+    jq -se 'length==1 and (.[0] | (.state=="finished" or .state=="failed") and
+      .paused==false)' "$base/state/run" >/dev/null || return 1
+  fi
+}
+
 guard_helper() {
   local base=$1
   if [[ -d $base/state ]]; then
@@ -41,6 +50,23 @@ guard_helper() {
     flock -n 199 || return 1
   fi
   guard_state "$base"
+}
+
+# Always lock in the same order. Never reopen the Nextcloud descriptor (199).
+guard_immich_lock() {
+  local base=$1
+  if [[ -d $base/state ]]; then
+    [[ -f $base/state/lock && ! -L $base/state/lock ]] || return 1
+    exec 196<"$base/state/lock" || return 1
+    flock -n 196 || return 1
+  fi
+}
+
+guard_immich() {
+  local base=$1
+  guard_immich_lock "$base" || return 1
+  guard_immich_state "$base" && [[ ! -e $base/gate/server.request && ! -e $base/gate/ml.request &&
+    ! -e $base/server/blocked && ! -e $base/ml/blocked && ! -e $base/server/pending ]]
 }
 
 guard_deploy() {
@@ -60,16 +86,24 @@ protected_build() {
   local dir=$1
   shift
   local compose=(docker compose -f "$dir/compose.yaml" -f "$dir/compose.override.yaml")
+  if [[ ${dir%/} == */backup && ${immich_ready:-false} == true ]]; then
+    compose+=(-f "$dir/compose.immich.yaml")
+  elif [[ ${dir%/} == */immich && ${immich_ready:-false} == true ]]; then
+    compose+=(-f "$dir/compose.backup.yaml")
+  fi
   # Include plugin overrides; fail before replacing containers if a mount hides
   # any script or its parent. Never print the resolved service environments.
   (
     set -o pipefail
-    "${compose[@]}" config --format json | jq -e '
-      .services | with_entries(select(.key|IN("nextcloud","nextcloud-cron","nextcloud-backup-helper","backrest"))) |
+    "${compose[@]}" config --format json | jq -e --argjson immich_enabled "${immich_ready:-false}" '
+      .services | with_entries(select(.key|IN("nextcloud","nextcloud-cron","nextcloud-backup-helper","backrest","immich-server","immich-machine-learning","immich-backup-helper"))) |
       length>0 and all(.[]; all(.volumes[]?; .target as $t |
         $t!="/" and ($t|test("^/(opt|usr|bin)(/|$)")|not))) and
       (if has("nextcloud") then .nextcloud.image==.["nextcloud-cron"].image and
         .["nextcloud-cron"].user=="33:33" and .["nextcloud-backup-helper"].user=="33:33"
+       elif has("immich-server") then has("immich-machine-learning") and
+         (if $immich_enabled then .["immich-backup-helper"].user=="999:999"
+          else (has("immich-backup-helper")|not) end)
        else has("backrest") end)' >/dev/null
   ) || return 1
   if [[ $# == 0 ]]; then
@@ -94,6 +128,11 @@ protected_up() {
     export NC_GATE_REVISION=${revision%% *}
   fi
   local compose=(docker compose -f "$dir/compose.yaml" -f "$dir/compose.override.yaml")
+  if [[ ${dir%/} == */backup && ${immich_ready:-false} == true ]]; then
+    compose+=(-f "$dir/compose.immich.yaml")
+  elif [[ ${dir%/} == */immich && ${immich_ready:-false} == true ]]; then
+    compose+=(-f "$dir/compose.backup.yaml")
+  fi
   local targets=()
   if [[ ${stage_a:-false} == true ]]; then
     if [[ ${dir%/} == */nextcloud ]]; then
@@ -108,6 +147,11 @@ protected_up() {
     # Hold only for the critical switch, not image builds or unrelated stacks.
     require_idle lock_engine /mnt/user/nextcloud/.backup-control/restic.lock
     require_idle guard_state /mnt/user/nextcloud/.backup-control
+    if [[ ${dir%/} == */immich ]]; then
+      require_idle guard_immich /mnt/user/immich-backup/.control
+    elif [[ ${dir%/} == */backup && -f /mnt/user/immich-backup/.control/state/lock ]]; then
+      require_idle guard_immich_lock /mnt/user/immich-backup/.control
+    fi
     require_idle backrest_idle
     if [[ ${stage_a:-false} == true ]]; then
       "${compose[@]}" up -d --pull never --no-build --wait --wait-timeout 180 "${targets[@]}"
@@ -115,6 +159,19 @@ protected_up() {
       "${compose[@]}" up -d --pull never --no-build --remove-orphans --wait --wait-timeout 180 "$@"
     fi
   )
+}
+
+protected_up_with_fallback() {
+  local dir=$1
+  shift
+  if protected_up "$dir" "$@"; then return 0; fi
+  [[ ( ${dir%/} == */backup || ${dir%/} == */immich ) && ${immich_ready:-false} == true ]] || return 1
+  echo 'Immich backup integration unavailable; retrying the base stack' >&2
+  immich_ready=false
+  # Read by the calling deployment entrypoint.
+  # shellcheck disable=SC2034
+  failed=1
+  protected_up "$dir" "$@"
 }
 
 require_idle() {

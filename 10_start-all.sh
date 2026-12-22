@@ -40,6 +40,12 @@ if [[ ! -e $base/state/stage-a-installed && -f $PROJECTS_DIR/nextcloud/.env && -
   docker inspect nextcloud-nextcloud-1 backup-backrest-1 >/dev/null || exit 1
 fi
 bash "$PROJECTS_DIR/09_backup_control.sh" || exit 1
+immich_ready=true
+if $stage_a; then
+  immich_ready=false
+else
+  timeout 30 bash "$PROJECTS_DIR/immich/preflight.sh" || immich_ready=false
+fi
 if [[ ! /proc/$$/fd/199 -ef $base/state/lock ]]; then require_idle guard_helper "$base"; fi
 if $stage_a; then
   # All image permission checks must succeed before changing the first service.
@@ -48,6 +54,7 @@ if $stage_a; then
   (( $(date +%s) < 1797894900 )) || exit 1
 fi
 failed=0
+if ! $immich_ready && ! $stage_a; then failed=1; fi
 
 echo "Starting all compose projects..."
 echo "================================"
@@ -70,9 +77,9 @@ for dir in "$PROJECTS_DIR"/*/; do
     OLD_TIMES=$(docker compose -f "$dir/compose.yaml" -f "$dir/compose.override.yaml" ps -q 2>/dev/null | xargs -r docker inspect --format='{{.State.StartedAt}}' 2>/dev/null | sort)
   fi
 
-  if [[ $project == backup || $project == nextcloud ]]; then
+  if [[ $project == backup || $project == nextcloud || $project == immich ]]; then
     require_idle backrest_idle
-    protected_up "$dir" || exit 1
+    protected_up_with_fallback "$dir" || exit 1
     started=true
   elif docker compose -f "$dir/compose.yaml" -f "$dir/compose.override.yaml" up -d --pull always --build --remove-orphans; then
     started=true
