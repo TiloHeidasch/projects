@@ -105,6 +105,9 @@ services:
       PAPERLESS_TIKA_ENDPOINT: http://tika:9998
       PAPERLESS_TIKA_GOTENBERG_ENDPOINT: http://gotenberg:3000
       
+      # Zwei parallele OCR-Aufträge teilen sich das Limit von vier CPUs.
+      PAPERLESS_TASK_WORKERS: "2"
+      PAPERLESS_THREADS_PER_WORKER: "2"
       PAPERLESS_OCR_LANGUAGE: deu
       PAPERLESS_FILENAME_FORMAT: "{{created}}-{{correspondent}}-{{title}}"
       PAPERLESS_TIME_ZONE: Europe/Berlin
