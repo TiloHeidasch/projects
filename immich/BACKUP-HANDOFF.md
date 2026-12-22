@@ -18,11 +18,10 @@ oder ausrollen, bevor die gesonderte Freigabe erteilt wurde.
   dieses Verzeichnis zugreifen. Steuerdateien und das separate Secret liegen
   außerhalb des Medienbaums unter `/mnt/user/appdata/immich/backup-control`.
   Die SMB-/NFS-Konfiguration des NAS ist nicht Bestandteil dieses Auftrags.
-- Native Immich-Dumps bleiben erhalten. Der Entwurf verlangt über die Immich-UI
-  einen separaten nativen Zeitplan um 21:00 UTC; während 20 und 21 Uhr UTC wird
-  keine Pause begonnen. Die lokale Uhrzeit variiert mit der Sommerzeit.
-  Überschneidungen des Backrest-Laufs mit Nextcloud und Vaultwarden sind vor
-  der Aktivierung gemeinsam aufzulösen.
+- Native Immich-Dumps bleiben unverändert (Zeitplan 02:00). Der Helper beginnt
+  keine Pause, solange ein nativer Dump läuft oder ansteht. Der Zeitplan der
+  Sicherung liegt bei Backrest; Überschneidungen des Backrest-Laufs mit
+  Nextcloud und Vaultwarden sind vor der Aktivierung gemeinsam aufzulösen.
 
 ## Vorgesehene spätere Planänderung
 
