@@ -5,7 +5,7 @@ services:
       - immich_backup_control
     volumes:
       - type: bind
-        source: /mnt/user/immich-backup/.control/authorization
+        source: /mnt/user/immich-db-backup/.control/authorization
         target: /run/secrets/immich-header
         read_only: true
         bind:

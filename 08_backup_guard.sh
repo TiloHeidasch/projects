@@ -111,8 +111,8 @@ protected_build() {
              (if .target=="/data" then .source=="/mnt/user/immich-photo"
               elif .target=="/cache" then .source=="/mnt/user/appdata/immich/server-cache"
               elif .target=="/etc/localtime" then .source=="/etc/localtime" and .read_only==true
-              elif .target=="/gate" then .source=="/mnt/user/immich-backup/.control/gate" and .read_only==true
-              elif .target=="/ack" then .source=="/mnt/user/immich-backup/.control/server"
+              elif .target=="/gate" then .source=="/mnt/user/immich-db-backup/.control/gate" and .read_only==true
+              elif .target=="/ack" then .source=="/mnt/user/immich-db-backup/.control/server"
               else false end))
           else (has("immich-backup-helper")|not) end)
        else has("backrest") end)' >/dev/null
@@ -159,9 +159,9 @@ protected_up() {
     require_idle lock_engine /mnt/user/nextcloud/.backup-control/restic.lock
     require_idle guard_state /mnt/user/nextcloud/.backup-control
     if [[ ${dir%/} == */immich ]]; then
-      require_idle guard_immich /mnt/user/immich-backup/.control
-    elif [[ ${dir%/} == */backup && -f /mnt/user/immich-backup/.control/state/lock ]]; then
-      require_idle guard_immich_lock /mnt/user/immich-backup/.control
+      require_idle guard_immich /mnt/user/immich-db-backup/.control
+    elif [[ ${dir%/} == */backup && -f /mnt/user/immich-db-backup/.control/state/lock ]]; then
+      require_idle guard_immich_lock /mnt/user/immich-db-backup/.control
     fi
     require_idle backrest_idle
     if [[ ${stage_a:-false} == true ]]; then

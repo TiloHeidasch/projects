@@ -22,7 +22,7 @@ services:
       - /tmp:rw,noexec,nosuid,nodev,uid=999,gid=999,mode=0700,size=64m
     volumes:
       - type: bind
-        source: /mnt/user/immich-backup/verification
+        source: /mnt/user/immich-db-backup/verification
         target: /evidence
         read_only: true
         bind:

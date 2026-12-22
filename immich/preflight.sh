@@ -2,13 +2,13 @@
 set -euo pipefail
 umask 077
 cd "$(dirname "$0")"
-bash storage.sh || { echo 'Immich: check exports, private immich-backup share and writers' >&2; exit 1; }
+bash storage.sh || { echo 'Immich: check exports, private immich-db-backup share and writers' >&2; exit 1; }
 docker compose -f compose.yaml -f compose.override.yaml -f compose.backup.yaml config --format json | jq -e '
   .services["immich-server"] as $server |
   $server.environment.IMMICH_VERSION=="v4.0.1" and
   any($server.volumes[]; .target=="/data" and .source=="/mnt/user/immich-photo") and
   (.services["immich-backup-helper"].user=="999:999")' >/dev/null
-base=/mnt/user/immich-backup
+base=/mnt/user/immich-db-backup
 root=$base/.control
 for dir in "$root" "$root"/{gate,state,server,ml} "$base/dump"; do
   if [[ ! -e $dir ]]; then install -d -m 0700 -o 999 -g 999 "$dir"; fi

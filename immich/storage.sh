@@ -8,7 +8,7 @@ source "$(dirname "$0")/mount-aliases.sh"
 command -v findmnt >/dev/null || exit 1
 mount_table=$(findmnt -rn -o TARGET,SOURCE,FSTYPE) || exit 1
 check_mount_aliases <<<"$mount_table"
-for share in immich-photo immich-backup; do
+for share in immich-photo immich-db-backup; do
   [[ -d /mnt/user/$share && ! -L /mnt/user/$share ]]
   for opt in shareExport shareExportNFS; do
     grep -qx "$opt=\"-\"" < <(tr -d '\r' <"/boot/config/shares/$share.cfg")

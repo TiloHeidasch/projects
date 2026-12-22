@@ -19,7 +19,7 @@ check_mount_aliases() {
         device=source[i]; sub(/\[.*/, "", device)
         if (type[i]=="fuse.shfs" && target[i]!="/mnt/user" && target[i]!="/mnt/user0") bad=1
         if (device in pool && target[i]!=pool[device]) bad=1
-        if (source[i] ~ /\[.*immich-(photo|backup)(\/|\]|$)/) bad=1
+        if (source[i] ~ /\[.*immich-(photo|db-backup)(\/|\]|$)/) bad=1
       }
       exit bad ? 1 : 0
     }'

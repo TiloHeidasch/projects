@@ -10,7 +10,7 @@ fixture='/mnt/user shfs fuse.shfs
 check_mount_aliases <<<"$fixture"
 for mount in \
   '/srv/photos shfs[/immich-photo] fuse.shfs' \
-  '/srv/backup /dev/md1p1[/immich-backup] xfs' \
+  '/srv/backup /dev/md1p1[/immich-db-backup] xfs' \
   '/srv/unknown /dev/nvme0n1p1[/] btrfs' \
   '/srv/all shfs[/] fuse.shfs'; do
   if check_mount_aliases <<<"$fixture"$'\n'"$mount"; then

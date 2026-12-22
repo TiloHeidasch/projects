@@ -15,8 +15,8 @@ services:
     command: []
     stop_grace_period: 6m
     volumes:
-      - /mnt/user/immich-backup/.control/gate:/gate:ro
-      - /mnt/user/immich-backup/.control/server:/ack
+      - /mnt/user/immich-db-backup/.control/gate:/gate:ro
+      - /mnt/user/immich-db-backup/.control/server:/ack
     environment:
       TZ: UTC
     healthcheck:
@@ -35,8 +35,8 @@ services:
     command: []
     stop_grace_period: 2m
     volumes:
-      - /mnt/user/immich-backup/.control/gate:/gate:ro
-      - /mnt/user/immich-backup/.control/ml:/ack
+      - /mnt/user/immich-db-backup/.control/gate:/gate:ro
+      - /mnt/user/immich-db-backup/.control/ml:/ack
     healthcheck:
       test: ["CMD", "bash", "/opt/immich/writer.sh", "ml", "health"]
       interval: 30s
@@ -74,14 +74,14 @@ services:
       - /tmp:mode=1777,nosuid,nodev,noexec
       - /var/lib/postgresql/data:mode=0700,uid=999,gid=999,size=1m,noexec
     volumes:
-      - /mnt/user/immich-backup/.control/gate:/gate
-      - /mnt/user/immich-backup/.control/state:/state
-      - /mnt/user/immich-backup/.control/server:/server:ro
-      - /mnt/user/immich-backup/.control/ml:/ml:ro
-      - /mnt/user/immich-backup/dump:/dump
+      - /mnt/user/immich-db-backup/.control/gate:/gate
+      - /mnt/user/immich-db-backup/.control/state:/state
+      - /mnt/user/immich-db-backup/.control/server:/server:ro
+      - /mnt/user/immich-db-backup/.control/ml:/ml:ro
+      - /mnt/user/immich-db-backup/dump:/dump
       - ${IMMICH_DATA}/backups:/native:ro
       - type: bind
-        source: /mnt/user/immich-backup/.control/authorization
+        source: /mnt/user/immich-db-backup/.control/authorization
         target: /run/secrets/immich-header
         read_only: true
         bind:

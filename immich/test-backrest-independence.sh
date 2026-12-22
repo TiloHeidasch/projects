@@ -10,7 +10,8 @@ config=(docker-compose --env-file backup/.env.example -f backup/compose.yaml -f 
     all(.volumes[]; .target!="/run/secrets/immich-header")' >/dev/null
 "${config[@]}" -f backup/compose.immich.yaml config --no-env-resolution --format json |
   jq -e '.services.backrest | (.networks | has("backup_control") and has("immich_backup_control")) and
-    any(.volumes[]; .target=="/run/secrets/immich-header" and .read_only)' >/dev/null
+    any(.volumes[]; .target=="/run/secrets/immich-header" and .read_only and
+      .source=="/mnt/user/immich-db-backup/.control/authorization")' >/dev/null
 app=(docker-compose --env-file immich/.env.example -f immich/compose.yaml -f immich/compose.override.yaml)
 "${app[@]}" config --no-env-resolution --format json |
   jq -e '(.services|has("immich-backup-helper")|not) and
@@ -18,7 +19,11 @@ app=(docker-compose --env-file immich/.env.example -f immich/compose.yaml -f imm
     all(.services["immich-server"].volumes[]; .target!="/gate" and .target!="/ack")' >/dev/null
 "${app[@]}" -f immich/compose.backup.yaml config --no-env-resolution --format json |
   jq -e '.services as $s | $s["immich-backup-helper"].user=="999:999" and
-    any($s["immich-server"].volumes[]; .target=="/gate")' >/dev/null
+    any($s["immich-server"].volumes[]; .target=="/gate" and
+      .source=="/mnt/user/immich-db-backup/.control/gate") and
+    any($s["immich-backup-helper"].volumes[]; .target=="/dump" and
+      .source=="/mnt/user/immich-db-backup/dump")' >/dev/null
+grep -Fq 'dump=/backup/immich-db-backup/dump/immich.sql.gz' backup/hooks/immich.sh
 
 # shellcheck source=08_backup_guard.sh
 source "$repo/08_backup_guard.sh"
@@ -33,11 +38,11 @@ docker() {
           {"type":"bind","source":"/mnt/user/immich-photo","target":"/data"},
           {"type":"bind","source":"/mnt/user/appdata/immich/server-cache","target":"/cache"},
           {"type":"bind","source":"/etc/localtime","target":"/etc/localtime","read_only":true},
-          {"type":"bind","source":"/mnt/user/immich-backup/.control/gate","target":"/gate","read_only":true},
-          {"type":"bind","source":"/mnt/user/immich-backup/.control/server","target":"/ack"}]},
+          {"type":"bind","source":"/mnt/user/immich-db-backup/.control/gate","target":"/gate","read_only":true},
+          {"type":"bind","source":"/mnt/user/immich-db-backup/.control/server","target":"/ack"}]},
           "immich-machine-learning":{"image":"local/immich-ml-writer:v4.0.1"},"immich-backup-helper":{"user":"999:999"}}}'
         if [[ ${extra_dump_mount:-false} == true ]]; then
-          jq '.services["immich-server"].volumes += [{"type":"bind","source":"/mnt/user/immich-backup","target":"/other"}]' <<<"$fixture"
+          jq '.services["immich-server"].volumes += [{"type":"bind","source":"/mnt/user/immich-db-backup","target":"/other"}]' <<<"$fixture"
         else
           printf '%s\n' "$fixture"
         fi

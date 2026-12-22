@@ -1,6 +1,6 @@
 #!/bin/bash
 set -eu
-base=/mnt/user/immich-backup/.control
+base=/mnt/user/immich-db-backup/.control
 last=/run/immich-backup-alert
 if timeout 20 bash "$(dirname "$0")/storage.sh" >/dev/null 2>&1; then
   touch "$base/state/storage-ok"

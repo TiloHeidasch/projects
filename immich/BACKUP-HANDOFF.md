@@ -9,11 +9,16 @@ ausrollen, bevor die offenen Punkte geprüft und die Freigabe erteilt wurden.
   zusätzlichen Backrest-Lauf sichern und dessen Vorhandensein im Snapshot
   prüfen. Vorhandene Dumps und Snapshots bleiben erhalten. Dieser Zwischenstand
   allein garantiert noch keinen konsistenten Wiederherstellungspunkt.
-- `/mnt/user/immich-photo` ist derzeit extern beschreibbar. Die Freigabe und
-  andere mögliche externe Schreiber müssen ausgeschlossen werden. Eine aktive
-  externe Bibliothek ist ungeklärt und muss gesichert oder ausdrücklich durch
-  den Eigentümer stillgelegt werden.
-- Die separate private Freigabe `/mnt/user/immich-backup` fehlt. SMB- und
+- Der Eigentümer bestätigt: Alle Medien werden ausschließlich über Immich
+  verwaltet, externe Bibliotheken und SMB-Zugriff werden nicht benötigt.
+  Eine frühere Bestandsaufnahme zeigte einen öffentlichen SMB-Export; die
+  spätere lesende Prüfung zeigte SMB und NFS in der Share-Konfiguration als
+  deaktiviert und keinen passenden geladenen Export. Vor der Aktivierung
+  müssen Konfiguration und effektive Exporte erneut geprüft werden.
+  Eine lesende Datenbankzählung ergab zuletzt null externe Assets, aber einen
+  aktiven Bibliothekseintrag. Dieser Eintrag muss vor Aktivierung über die
+  Immich-Oberfläche geklärt und gegebenenfalls entfernt werden; keine SQL-Änderung.
+- Die separate private Freigabe `/mnt/user/immich-db-backup` ist vorgesehen. SMB- und
   NFS-Exporte und alle konkurrierenden Schreibzugriffe müssen ausgeschlossen
   werden. Die Erkennung von Aliasen und Mounts ist noch nicht ausreichend
   nachgewiesen.
@@ -31,7 +36,7 @@ Nur nach Infrastrukturabnahme und gemeinsamer Freigabe:
 - END-Hook: `bash /opt/immich/immich.sh finish`
 - Status im Backrest-Container: `bash /opt/immich/immich.sh status`
 - Frischer Dump aus dem Snapshot:
-  `/backup/immich-backup/dump/immich.sql.gz`.
+  `/backup/immich-db-backup/dump/immich.sql.gz`.
 - Originale unter `/backup/immich-photo/library`, `upload`, `profile` und
   `encoded-video` sowie die erforderlichen `.immich`-Markierungen einbeziehen.
   `encoded-video` nicht pauschal ausschließen: Dort liegen auch Originale.
