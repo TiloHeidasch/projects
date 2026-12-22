@@ -16,7 +16,7 @@ backrest_idle() {
       -H 'Content-Type: application/json' -d '{"selector":{}}' \
       http://localhost:9898/v1.Backrest/GetOperations |
       jq -se 'length==1 and (.[0].operations | type=="array" and length>0 and all(.[];
-        if .status=="STATUS_PENDING" then (.unixTimeStartMs|tonumber)>((now+1800)*1000)
+        if .status=="STATUS_PENDING" then (.unixTimeStartMs|tonumber)>((now+300)*1000)
         else (.status | IN("STATUS_SUCCESS","STATUS_ERROR","STATUS_WARNING",
           "STATUS_USER_CANCELLED","STATUS_SYSTEM_CANCELLED")) and (.unixTimeEndMs|tonumber)>0 end))' >/dev/null
   ) || return 1
