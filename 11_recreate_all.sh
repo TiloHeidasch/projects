@@ -20,8 +20,14 @@ for dir in "$SCRIPT_DIR"/*/; do
   echo "▶ Recreating $project..."
   if [[ $project == backup || $project == nextcloud || $project == immich ]]; then
     require_idle backrest_idle
-    protected_up_with_fallback "$dir" --force-recreate || exit 1
-    echo "✓ $project recreated"
+    if protected_up_with_fallback "$dir" --force-recreate; then
+      echo "✓ $project recreated"
+    elif [[ $project == immich ]]; then
+      echo "✗ $project failed to recreate"
+      failed=1
+    else
+      exit 1
+    fi
   elif docker compose -f "$dir/compose.yaml" -f "$dir/compose.override.yaml" up -d --force-recreate --remove-orphans; then
     echo "✓ $project recreated"
   else

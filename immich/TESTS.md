@@ -115,5 +115,7 @@ Es wurde deshalb kein neuer Sicherungs- oder Restorelauf behauptet.
 | Restore | Labor bestanden, eingeschränkt | Tatsächlicher Restore-Container auf ARM64 und emuliertem x86_64, PostgreSQL 14, Erweiterungen, eine Medienprüfsumme und `amcheck`; Datensatz mit einem Asset, ohne Alben. |
 | Zugriff auf Dump | Akzeptiert | Der Immich-Server darf auf den Dump unter `/data/backups/backrest` zugreifen. |
 | Native Rotation | Bestanden | Die Cleanup-Methode von Immich 4.0.1 verarbeitet das Unterverzeichnis `backrest` nicht. |
+| Review: gemeinsame Start- und Deploy-Sperren | Teilweise geprüft | Backrest prüft auch den Immich-Hold und Alarm; ein fehlgeschlagener Immich-Start bricht die übrige Stack-Schleife nicht mehr ab. Guard- und Konfigurationsprüfungen bestanden; der Linux-`flock`-Paralleltest war auf dem lokalen Mac nicht ausführbar. |
+| Unterbrochener Pausenübergang | Blockiert | Für einen Abbruch in `acquiring`, `dumping` oder `releasing` fehlt ein geprüftes sicheres Recovery-Verfahren. Keine aktive Abnahme vor dessen Klärung. |
 | Betriebliche Übergabe | Blockiert | Zusätzlichen Backrest-Zwischenlauf, native Uhrzeit, Planquellen, gemeinsame Abnahme und Rückbau mit dem Unraid-Agenten abstimmen. |
 | Merge / Deployment | Nicht freigegeben | Separater Review und ausdrückliche Produktionsfreigabe erforderlich. |

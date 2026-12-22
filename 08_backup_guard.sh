@@ -155,8 +155,8 @@ protected_up() {
     require_idle guard_state /mnt/user/nextcloud/.backup-control
     if [[ ${dir%/} == */immich ]]; then
       require_idle guard_immich /mnt/user/appdata/immich/backup-control
-    elif [[ ${dir%/} == */backup && -f /mnt/user/appdata/immich/backup-control/state/lock ]]; then
-      require_idle guard_immich_lock /mnt/user/appdata/immich/backup-control
+    elif [[ ${dir%/} == */backup && -d /mnt/user/appdata/immich/backup-control ]]; then
+      require_idle guard_immich /mnt/user/appdata/immich/backup-control
     fi
     require_idle backrest_idle
     if [[ ${stage_a:-false} == true ]]; then

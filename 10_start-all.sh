@@ -79,8 +79,13 @@ for dir in "$PROJECTS_DIR"/*/; do
 
   if [[ $project == backup || $project == nextcloud || $project == immich ]]; then
     require_idle backrest_idle
-    protected_up_with_fallback "$dir" || exit 1
-    started=true
+    if protected_up_with_fallback "$dir"; then
+      started=true
+    elif [[ $project == immich ]]; then
+      started=false
+    else
+      exit 1
+    fi
   elif docker compose -f "$dir/compose.yaml" -f "$dir/compose.override.yaml" up -d --pull always --build --remove-orphans; then
     started=true
   else
