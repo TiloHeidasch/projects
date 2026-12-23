@@ -9,7 +9,7 @@ services:
         RUN apt-get update && apt-get install -y --no-install-recommends haproxy redis-tools && rm -rf /var/lib/apt/lists/* && install -d -m 0755 /opt/immich
         COPY --chmod=0555 writer.sh queues.sh /opt/immich/
         RUN bash -ec 'source /opt/immich/queues.sh; extract_pause server/node_modules/bullmq/dist/cjs/scripts/pause-7.js >/opt/immich/pause.lua' && test -s /opt/immich/pause.lua
-        RUN printf '%s\n' 'global' '  maxconn 4096' '  uid 65534' '  gid 65534' 'defaults' '  mode http' '  timeout connect 5s' '  timeout client 24h' '  timeout server 24h' '  timeout tunnel 24h' '  option forwardfor' 'listen immich' '  bind :2283' '  server local 127.0.0.1:2284' >/opt/immich/ingress.cfg && haproxy -c -f /opt/immich/ingress.cfg
+        RUN printf '%s\n' 'global' '  maxconn 4096' '  uid 65534' '  gid 65534' '  hard-stop-after 25s' 'defaults' '  mode http' '  timeout connect 5s' '  timeout client 24h' '  timeout server 24h' '  timeout tunnel 24h' '  option forwardfor' 'listen immich' '  bind :2283' '  server local 127.0.0.1:2284' >/opt/immich/ingress.cfg && haproxy -c -f /opt/immich/ingress.cfg
         RUN test -x /opt/immich/writer.sh && bash -n /opt/immich/writer.sh && command -v setsid && command -v flock && command -v redis-cli && command -v start.sh
     entrypoint: ["tini", "--", "bash", "/opt/immich/writer.sh", "server"]
     command: []
