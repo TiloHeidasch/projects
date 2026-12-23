@@ -31,7 +31,8 @@ blocked() {
 
 listen() {
   # Only the local relay is externally reachable. HTTP soft-stop closes the
-  # listener, not ongoing uploads. A long-lived WebSocket vetoes the backup.
+  # listener; hard-stop-after then cuts remaining connections (WebSockets)
+  # so clients reconnect once the new listener is up.
   haproxy -db -f /opt/immich/ingress.cfg & proxy=$!
 }
 
