@@ -37,7 +37,7 @@ export PATH="$work/bin:$PATH" WATCH_LOG="$work/log" WATCH_NOTIFY="$work/notify"
 run_watch() { bash "$work/watch.sh"; }
 expect_quiet() { [[ ! -e $WATCH_NOTIFY ]] || { echo "Unexpected alarm: $*" >&2; exit 1; }; }
 expect_alarm() { grep -Fq "$1" "$WATCH_NOTIFY" && grep -Fq "$1" "$WATCH_LOG" || { echo "Missing alarm: $1" >&2; exit 1; }; }
-clear_alarm() { rm -f "$work/last" "$WATCH_NOTIFY" "$WATCH_LOG"; }
+clear_alarm() { rm -f "$work/last" "$work/last-causes" "$WATCH_NOTIFY" "$WATCH_LOG"; }
 
 printf '%s\n' '10980-1766542500000' >"$work/control/gate/hold"
 run_watch
@@ -77,4 +77,21 @@ printf '%s\n' '{"runId":"10980-1766542500000"}' >"$work/control/state/run"
 touch "$work/control/server/blocked"
 run_watch
 expect_alarm 'Letzte bekannte Lauf-ID: 10980-1766542500000'
-echo 'PASS: start grace, unhealthy helper, heartbeat failures and specific alarms'
+rm "$WATCH_NOTIFY" "$WATCH_LOG"
+run_watch
+expect_quiet 'same cause is rate-limited'
+touch "$work/control/ml/blocked"
+run_watch
+expect_alarm 'ML-Worker blockiert'
+expect_alarm 'Server-Worker blockiert'
+rm "$WATCH_NOTIFY" "$WATCH_LOG" "$work/control/ml/blocked"
+run_watch
+expect_quiet 'disappearing cause is not a new alarm'
+touch "$work/control/ml/blocked"
+run_watch
+expect_alarm 'ML-Worker blockiert'
+rm "$WATCH_NOTIFY" "$WATCH_LOG"
+touch -t 200001010000 "$work/last"
+run_watch
+expect_alarm 'ML-Worker blockiert'
+echo 'PASS: start grace, helper failures, specific alarms and new-cause throttling'
